@@ -1,0 +1,22 @@
+profile: forgetrail
+profile_version: 0.1.0
+archetype: product
+project_status: active
+current_phase_instance: phase-c6f758f0-6992-4054-874d-cd2db37544ea
+phase_instances:
+  - id: phase-c6f758f0-6992-4054-874d-cd2db37544ea
+    phase: plan
+    status: in_progress
+    started_at: 2026-12-12T20:51:36Z
+    criteria:
+      - id: crit-827e88f0-051e-435a-ad86-cca1c6af5614
+        text: Record what this application is for
+        status: met
+        evidence_refs:
+          - evidence-v1-spec
+        disposition_reason: Purpose was filled from docs/v1-spec.md, which the operator already wrote. The folder name was not used.
+      - id: crit-confirm-classification
+        text: Operator confirms the purpose, the public-product classification, and the sibling split with BugSweeper
+        status: pending
+        evidence_refs: []
+transitions: []

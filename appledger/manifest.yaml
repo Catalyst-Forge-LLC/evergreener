@@ -1,0 +1,14 @@
+format: appledger
+format_version: 0.1.0
+ledger_id: ledger-b1f2adbc-c7ed-42db-95f0-4b17e4c97620
+application_id: app-d43d798b-7e2d-406c-b561-7f73b5ed72ba
+repositories:
+  - id: repo-home
+    root: .
+record_roots:
+  - records
+bindings: []
+profiles:
+  - id: forgetrail
+    version: 0.1.0
+    path: profiles/forgetrail.yaml

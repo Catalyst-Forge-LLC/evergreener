@@ -1,0 +1,11 @@
+node_modules/
+.appledger-cache/
+.svelte-kit/
+build/
+runs/
+engine/runs/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
