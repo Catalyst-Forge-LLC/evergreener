@@ -1,0 +1,16 @@
+{
+  "repo": "grove",
+  "repoRoot": "fixtures/sample-src/grove",
+  "generated_at": "2026-12-12T15:00:00.000Z",
+  "model": "demo",
+  "eligible": 1,
+  "scanned_ok": 1,
+  "errored": 0,
+  "pending": 0,
+  "mechanical": { "high": 0, "medium": 0, "low": 1 },
+  "confirmed": { "high": 0, "medium": 1, "low": 0 },
+  "uncertain": 0,
+  "rejected": 0,
+  "unverified": 0,
+  "surfaces": { "code": 100, "docs": 62, "agentContext": 100, "ci": 100 }
+}

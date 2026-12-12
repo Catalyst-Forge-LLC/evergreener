@@ -2,10 +2,11 @@
 
 _Structured capture of planning and architecture **before** code scaffolding. Goal: Phase 2 (or a new agent/session) can start from this file plus `appledger/` without re-reading the whole Phase 1 chat._
 
-**Status:** `draft`  
+**Status:** `locked`  
 **Last updated:** 2026-12-12  
+**Locked by:** Operator, 2026-12-12, with workspace bin `evergreen-all`.  
 **Source:** `docs/v1-spec.md`, plus BugSweeper as the near sibling (`Z:\workspace\bugsweeper`).  
-**Phase 1 exit:** Do not mark the `plan` phase complete in `appledger/profiles/forgetrail.yaml` until this brief is **locked** and the operator has confirmed the public-product classification.
+**Phase 1 exit:** Locked. The public-product classification and the sibling split are confirmed.
 
 ---
 
@@ -15,7 +16,7 @@ _Structured capture of planning and architecture **before** code scaffolding. Go
 
 Evergreener scans a git repository for stale facts, docs, agent instructions, and project conventions, then writes a high-signal refresh report. Mechanical checks are deterministic. Judgment findings go through a two-stage local-model pass that must cite evidence. A local SvelteKit dashboard reads those run files. The package is the public sibling of BugSweeper: same CLI, skeptic pipeline, jailed repo tools, and run-artifact shape, published as MIT `evergreener` with docs at [evergreener.dev](https://evergreener.dev).
 
-**Project archetype:** `product` _(proposed from `docs/v1-spec.md`; init's default until the operator confirms. BugSweeper is `internal-tool` and stays private. Evergreener does not inherit that classification.)_
+**Project archetype:** `product` _(confirmed 2026-12-12. BugSweeper is `internal-tool` and stays private.)_
 
 **What “done” looks like for v1 (measurable where possible):**
 
@@ -44,7 +45,7 @@ Evergreener scans a git repository for stale facts, docs, agent instructions, an
 - `evergreen models` for ollanet discovery.
 - `evergreen ./my-repo --checks mechanical` for CI with no model.
 - `evergreen ./my-repo --network` for dead links and archived dependencies.
-- `sweep-all --workspace ./projects --resume` for a workspace morning dashboard (`SUMMARY.md`). The command name is an open question because BugSweeper already ships a `sweep-all` bin.
+- `evergreen-all --workspace ./projects --resume` for a workspace morning dashboard (`SUMMARY.md`). The bin is `evergreen-all` so it can be installed beside BugSweeper's `sweep-all`.
 
 ---
 
@@ -65,22 +66,22 @@ _Confirmed choices only after user sign-off. Mirror the same choices into `CONTE
 
 | Area            | Choice | Status | Notes / WHY |
 | --------------- | ------ | ------ | ----------- |
-| Framework       | SvelteKit 3, Svelte 5, Vite | proposed | Spec and BugSweeper UI. `adapter-node` for the local dashboard. |
-| Language        | TypeScript in `src/`, Node ESM in `engine/*.mjs` | proposed | CLI stays a zero-dep script. UI stays typed. |
-| DB / backend    | None. `runs/` JSON and Markdown | proposed | Same local-file boundary as BugSweeper. |
-| Auth / storage  | None. Triage sidecar `.evergreener-triage.json` under `runs/` | proposed | The only write in a runs directory. |
-| Styling         | IBM Plex Sans and Plex Mono, no Tailwind | proposed | BugSweeper's UI kit. The spec does not name another. |
-| Deploy / CI     | npm package at the repo root. Docs site in `site/` via FilePress on Cloudflare Pages | proposed | The dashboard stays on `127.0.0.1`. It is not the public site. |
-| Git host        | Open | proposed | Not named in the spec. |
-| DNS             | Cloudflare | proposed | Spec names Cloudflare Pages. Account and project are not provisioned. |
-| Registrar       | Open | proposed | Intended name: `evergreener.dev`. Ownership was not checked. |
-| Package manager | pnpm | proposed | Spec. Node `>=20`. |
+| Framework       | SvelteKit 3, Svelte 5, Vite | confirmed | Spec and BugSweeper UI. `adapter-node` for the local dashboard. |
+| Language        | TypeScript in `src/`, Node ESM in `engine/*.mjs` | confirmed | CLI stays a zero-dep script. UI stays typed. |
+| DB / backend    | None. `runs/` JSON and Markdown | confirmed | Same local-file boundary as BugSweeper. |
+| Auth / storage  | None. Triage sidecar `.evergreener-triage.json` under `runs/` | confirmed | The only write in a runs directory. |
+| Styling         | IBM Plex Sans and Plex Mono, no Tailwind | confirmed | BugSweeper's UI kit. Confirmed with the lock. |
+| Deploy / CI     | npm package at the repo root. Docs site in `site/` via FilePress on Cloudflare Pages | confirmed | The dashboard stays on `127.0.0.1`. It is not the public site. |
+| Git host        | Open | open | Not named in the spec. |
+| DNS             | Cloudflare | confirmed | Spec names Cloudflare Pages. Account and project are not provisioned. |
+| Registrar       | Open | open | Intended name: `evergreener.dev`. Ownership was not checked. |
+| Package manager | pnpm | confirmed | Spec. Node `>=20`. |
 
 **State persistence:** Local run files only. PocketBase and auth stay out.
 
 **FilePress (selected by the spec, not scaffolded yet):** Site path `site/`. Intended Pages project `evergreener`, production branch `main`, origin `https://evergreener.dev`. Hosting account is pending. Phase 2 adds `site` scripts that build then upload, and a repository-root `ship` that delegates with `pnpm --dir site run ship`. Those scripts do not authorize provisioning or a deploy.
 
-**LocalSlip (proposed, not claimed):** This machine already runs BugSweeper on lease `bugsweeper` port 5213 and `bugsweeper-site` port 5214. Evergreener needs its own loopback lease at scaffold time. Do not add the `localslip` package as a dependency. Vite reads the port with `localslip get` and `strictPort`.
+**LocalSlip (claimed at scaffold):** Lease `evergreener` is port 5215 on `127.0.0.1`. Lease `evergreener-site` is port 5216. BugSweeper keeps 5213 and 5214. Do not add the `localslip` package as a dependency. Vite reads the port with `localslip get` and `strictPort`.
 
 **LocalHelm (proposed, not enrolled):** Public package directory is the repository root. Enroll only after the operator asks. Publish stays unauthorized until then.
 
@@ -92,7 +93,7 @@ _Confirmed choices only after user sign-off. Mirror the same choices into `CONTE
 
 | Public npm name | Stable package directory | Version source | Build / pack and artifact | README source | Release command |
 | --- | --- | --- | --- | --- | --- |
-| `evergreener` | Repository root (`package.json`, `engine/`, `README.md`) | `package.json` `version` | `pnpm pack` from the root. Bins: `evergreen`, and the workspace bin in §9. No separate generated tarball layout. | Root `README.md` | Operator-requested publish only. LocalHelm is not enrolled. |
+| `evergreener` | Repository root (`package.json`, `engine/`, `README.md`) | `package.json` `version` | `pnpm pack` from the root. Bins: `evergreen` and `evergreen-all`. No separate generated tarball layout. | Root `README.md` | Operator-requested publish only. LocalHelm is not enrolled. |
 
 The root package is the publishable package. There is no private harness in front of a generated release.
 
@@ -108,7 +109,7 @@ The root package is the publishable package. There is no private harness in fron
 - **Triage:** `.evergreener-triage.json` with `open`, `refreshed`, `still-current`, `wontfix`, plus notes. Lives under `runs/`, outside the scanned repo.
 - **Repo config (optional, read-only):** `evergreener.config.json` for checks, ignore globs, surface paths, pinned files, and a model hint.
 - **Inline annotation:** `<!-- evergreen: verify-by 2027-06 -->` honored by the mechanical pass.
-- **Workspace rollup:** `runs/SUMMARY.md` and sweep state from `sweep-all`.
+- **Workspace rollup:** `runs/SUMMARY.md` and sweep state from `evergreen-all`.
 
 **Relationships:** A workspace has many repos. A repo has many runs. A run has many file results. Triage points at findings and is not committed inside the scanned repo. Demo fixtures under `fixtures/demo-runs/` let the UI load with no scan.
 
@@ -147,7 +148,7 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 1. **Signal quality.** If Stage 2 fails to downgrade weak judgment, the refresh prompts become noise and the product fails its contract.
 2. **The jail.** A path escape, a secret read, or an `--out` directory inside the scanned repo breaks the privacy default.
-3. **Sibling drift and sibling collision.** The pipeline should stay recognizable next to BugSweeper. The `sweep-all` bin name collides if both packages are installed globally.
+3. **Sibling drift.** The pipeline should stay recognizable next to BugSweeper. The workspace bin is `evergreen-all` so it does not collide with BugSweeper's `sweep-all`.
 4. **Ground truth for staleness.** Stage 1 needs today's date, manifest versions, and recent commit dates. Guessing dates will false-positive "coming soon" and finished migrations.
 5. **Network default.** A check that phones home without `--network` breaks the privacy contract. Link checks must stay opt-in.
 
@@ -167,7 +168,7 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 **D6. Docs site is FilePress, separate from the dashboard.** `site/` publishes to Cloudflare Pages. The SvelteKit app binds loopback and is the local inspector. Rejected: deploying the dashboard as the public site.
 
-**D7. Engine layout.** `engine/evergreen.mjs`, `sweep-all.mjs`, `mechanical.mjs`, `repo-tools.mjs`, `ollanet-bridge.mjs`. UI in `src/`. Tests in `tests/` with Vitest. Rejected: folding the CLI into the SvelteKit server.
+**D7. Engine layout.** `engine/evergreen.mjs`, `evergreen-all.mjs`, `mechanical.mjs`, `repo-tools.mjs`, `ollanet-bridge.mjs`. UI in `src/`. Tests in `tests/` with Vitest. Rejected: folding the CLI into the SvelteKit server. Rejected: a `sweep-all` bin, because BugSweeper already ships that name.
 
 **D8. Check catalog.** Twelve v1 checks as specified: six mechanical on by default, six judgment on by default, `dead-links` and `archived-deps` only with `--network`. Inline `evergreen: verify-by` annotations are mechanical. Rejected: adding checks that are not in the spec during the first scaffold.
 
@@ -177,13 +178,10 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 | # | Question | Owner / resolve by |
 | - | -------- | ------------------ |
-| 1 | Confirm archetype `product`, the MIT publish intent, and the split from BugSweeper's private package. | Operator, before the brief locks |
-| 2 | Workspace bin: keep `sweep-all` (spec) or rename to `evergreen-all` so it can sit beside BugSweeper's `sweep-all`. | Operator, before the brief locks |
-| 3 | LocalSlip lease name and port. BugSweeper holds 5213 and 5214. | Phase 2 scaffold, before `pnpm dev` |
-| 4 | Git host for this repository. | Operator, before the first push |
-| 5 | Is `evergreener.dev` already registered, and in which Cloudflare account? | Operator, before the first ship |
-| 6 | Confirm IBM Plex and no Tailwind, matching BugSweeper. | Operator, before the brief locks |
-| 7 | IngotVault: whether `Z:\workspace\evergreener` is already inside the vault workspace. | This session, after the first commit. Ask before changing vault config. |
+| 1 | Git host for this repository. | Operator, before the first push |
+| 2 | Is `evergreener.dev` already registered, and in which Cloudflare account? | Operator, before the first ship |
+
+Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside the IngotVault workspace `Z:\workspace`.
 
 ---
 
@@ -211,7 +209,7 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 ## 12. Handoff checklist (before leaving Phase 1)
 
-- [ ] User has confirmed stack, folder shape, data sketch, hero flow, and v1 boundaries
-- [ ] This brief is **locked** (no `[draft]` ambiguity) or remaining items are only in §9 Open questions
-- [ ] `appledger/` updated: a decision record for each major D#, and the session records the sign-off
-- [ ] Phase 2 opener will read **this file**, `appledger/profiles/forgetrail.yaml`, and the latest session record first
+- [x] User has confirmed stack, folder shape, data sketch, hero flow, and v1 boundaries
+- [x] This brief is **locked**
+- [x] `appledger/` updated: a decision record for each major D#, and the session records the sign-off
+- [x] Phase 2 opener will read **this file**, `appledger/profiles/forgetrail.yaml`, and the latest session record first

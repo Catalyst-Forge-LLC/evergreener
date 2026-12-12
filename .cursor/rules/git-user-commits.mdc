@@ -8,5 +8,5 @@ alwaysApply: true
 - After substantive work, commit with a message that says why.
 - Do not push unless the operator asks.
 - The package is intended for a public MIT release from the repository root. Do not run `npm publish`, `pnpm publish`, or `yarn npm publish` until the operator asks for a release.
-- The dashboard binds `127.0.0.1`. The LocalSlip lease is not chosen yet. BugSweeper already holds ports 5213 and 5214.
+- The dashboard binds `127.0.0.1`. The LocalSlip lease is `evergreener` on port 5215. The docs site lease is `evergreener-site` on port 5216.
 - The public page is the FilePress site in `site/`, intended for evergreener.dev. Do not run ship, and do not create the Pages project, unless the operator asks.

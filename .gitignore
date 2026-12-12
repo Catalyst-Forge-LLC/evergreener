@@ -1,7 +1,10 @@
 node_modules/
+.evergreener/
 .appledger-cache/
 .svelte-kit/
 build/
+site/build/
+site/.svelte-kit/
 runs/
 engine/runs/
 .DS_Store

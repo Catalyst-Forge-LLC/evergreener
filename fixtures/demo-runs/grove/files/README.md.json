@@ -1,0 +1,39 @@
+{
+  "file": "README.md",
+  "sha1": "demo",
+  "status": "ok",
+  "surface": "docs",
+  "findings": [
+    {
+      "lane": "judgment",
+      "check": "temporal-copy",
+      "severity": "medium",
+      "lines": "1",
+      "title": "Coming soon is still in the README",
+      "evidence": "Coming soon in 2024",
+      "suggested_update": "Say the feature shipped, or delete the sentence.",
+      "confidence": 0.86,
+      "surface": "docs",
+      "age_days": 700,
+      "verification": {
+        "verdict": "confirmed",
+        "reason": "The sentence is still present and 2024 is over.",
+        "trigger": "README.md:1",
+        "verified_severity": "medium",
+        "tool_calls": 1
+      }
+    },
+    {
+      "lane": "mechanical",
+      "check": "verify-by",
+      "severity": "low",
+      "lines": "3",
+      "title": "Pricing note is due for a check",
+      "evidence": "evergreen: verify-by 2026-01",
+      "suggested_update": "Re-check the price and move the verify-by date.",
+      "confidence": 1,
+      "surface": "docs",
+      "age_days": 340
+    }
+  ]
+}

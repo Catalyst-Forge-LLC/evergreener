@@ -42,7 +42,7 @@ evergreen ./my-repo --checks mechanical
 evergreen ./my-repo --network
 
 # Sweep an entire workspace with two-pass breadth-then-depth scheduling
-sweep-all --workspace ./projects --resume
+evergreen-all --workspace ./projects --resume
 ```
 
 | Flag | Default | Behavior |
@@ -63,7 +63,7 @@ sweep-all --workspace ./projects --resume
 | `--fail-on <severity>` | off | Exit non-zero in CI if confirmed findings meet `high`, `medium`, or `low`. |
 | `--dry-run` | off | Print eligible files, surfaces, and byte totals as JSON. |
 
-Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` CI threshold breaches.
+The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed beside BugSweeper. Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` CI threshold breaches.
 
 ## v1 Check Catalog
 
@@ -111,7 +111,7 @@ Optional read-only repo config (`evergreener.config.json`):
   ],
   "surfaces": {
     "agentContext": ["AGENTS.md", "CLAUDE.md", ".cursorrules"],
-    "docs": ["README.md", "docs/**/*.md", "site/content/**/*.md"]
+    "docs": ["README.md", "docs/**/*.md", "site/pages/**/*.md"]
   },
   "pinned": [
     {
@@ -132,7 +132,7 @@ Optional read-only repo config (`evergreener.config.json`):
 | `summary.json` | `runs/<repo>/` | Counts by lane and severity plus per-surface freshness scores (code, docs, agent context, CI). |
 | `files/*.json` | `runs/<repo>/files/` | Per-file findings (`kind`, `check`, `category`, `surface`, `age_days`, `evidence`, `suggested_update`, `verification`). |
 | `.evergreener-triage.json` | `runs/` | UI triage states (`open`, `refreshed`, `still-current`, `wontfix`) and notes, kept outside the repo. |
-| `SUMMARY.md` | `runs/` | Workspace-wide morning dashboard from `sweep-all` showing freshness across all repos. |
+| `SUMMARY.md` | `runs/` | Workspace-wide morning dashboard from `evergreen-all` showing freshness across all repos. |
 
 Inline freshness annotations such as `<!-- evergreen: verify-by 2027-06 -->` are honored by the mechanical pass so teams can explicitly mark volatile facts, pricing, or temporary workarounds to resurface on schedule.
 
@@ -142,7 +142,7 @@ Inline freshness annotations such as `<!-- evergreen: verify-by 2027-06 -->` are
 evergreener/
 ├── engine/
 │   ├── evergreen.mjs        # Zero-dep CLI: mechanical + stage 1 + stage 2 skeptic
-│   ├── sweep-all.mjs        # Multi-repo two-pass scheduler + PID lock
+│   ├── evergreen-all.mjs    # Multi-repo two-pass scheduler + PID lock (`evergreen-all`)
 │   ├── mechanical.mjs       # Deterministic offline checks (+ opt-in network checks)
 │   ├── repo-tools.mjs       # Jailed git ls-files, read_file, search_repo, git_log
 │   └── ollanet-bridge.mjs   # Optional dynamic import of ollanet for discovery
@@ -156,11 +156,11 @@ evergreener/
 ├── site/                    # FilePress docs site for evergreener.dev (Cloudflare Pages)
 │   ├── filepress.config.ts
 │   ├── wrangler.jsonc
-│   └── content/             # install, cli, checks, ollanet, config, ci
+│   └── pages/               # home plus install, cli, checks, ollanet, config, ci
 ├── fixtures/demo-runs/      # Seeded runs so the UI works immediately on clone
 ├── tests/                   # Vitest suite (jail, parsers, mechanical checks, reports)
 ├── LICENSE                  # MIT
-└── package.json             # pnpm, Node 20+, bin: evergreen, sweep-all
+└── package.json             # pnpm, Node 20+, bin: evergreen, evergreen-all
 ```
 
 ### v1 Scope vs. Deferred
