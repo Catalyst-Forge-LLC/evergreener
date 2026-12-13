@@ -72,14 +72,14 @@ _Confirmed choices only after user sign-off. Mirror the same choices into `CONTE
 | Auth / storage  | None. Triage sidecar `.evergreener-triage.json` under `runs/` | confirmed | The only write in a runs directory. |
 | Styling         | IBM Plex Sans and Plex Mono, no Tailwind | confirmed | BugSweeper's UI kit. Confirmed with the lock. |
 | Deploy / CI     | npm package at the repo root. Docs site in `site/` via FilePress on Cloudflare Pages | confirmed | The dashboard stays on `127.0.0.1`. It is not the public site. |
-| Git host        | Open | open | Not named in the spec. |
+| Git host        | GitHub | confirmed | `https://github.com/Catalyst-Forge-LLC/evergreener`, same org as BugSweeper. The repository does not exist yet. Not pushed. |
 | DNS             | Cloudflare | confirmed | Spec names Cloudflare Pages. Account and project are not provisioned. |
-| Registrar       | Open | open | Intended name: `evergreener.dev`. Ownership was not checked. |
+| Registrar       | evergreener.dev | confirmed | Operator named this domain. Registration and the Cloudflare account were not stated. |
 | Package manager | pnpm | confirmed | Spec. Node `>=20`. |
 
 **State persistence:** Local run files only. PocketBase and auth stay out.
 
-**FilePress (selected by the spec, not scaffolded yet):** Site path `site/`. Intended Pages project `evergreener`, production branch `main`, origin `https://evergreener.dev`. Hosting account is pending. Phase 2 adds `site` scripts that build then upload, and a repository-root `ship` that delegates with `pnpm --dir site run ship`. Those scripts do not authorize provisioning or a deploy.
+**FilePress:** Site path `site/`. Guides are pages. Intended Pages project `evergreener`, production branch `main`, origin `https://evergreener.dev`. Hosting account is pending. A repository-root `ship` delegates with `pnpm --dir site run ship`. Those scripts do not authorize provisioning or a deploy.
 
 **LocalSlip (claimed at scaffold):** Lease `evergreener` is port 5215 on `127.0.0.1`. Lease `evergreener-site` is port 5216. BugSweeper keeps 5213 and 5214. Do not add the `localslip` package as a dependency. Vite reads the port with `localslip get` and `strictPort`.
 
@@ -178,10 +178,9 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 | # | Question | Owner / resolve by |
 | - | -------- | ------------------ |
-| 1 | Git host for this repository. | Operator, before the first push |
-| 2 | Is `evergreener.dev` already registered, and in which Cloudflare account? | Operator, before the first ship |
+| 1 | Which Cloudflare account holds `evergreener.dev`, and is the name already registered? | Operator, before the first ship |
 
-Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside the IngotVault workspace `Z:\workspace`.
+Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside the IngotVault workspace `Z:\workspace`. Resolved on 2026-12-13: git host is GitHub at `https://github.com/Catalyst-Forge-LLC/evergreener`, and the public domain is `evergreener.dev`. The GitHub repository is not created yet.
 
 ---
 

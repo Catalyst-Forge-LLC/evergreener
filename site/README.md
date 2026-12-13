@@ -20,4 +20,4 @@ The ship command is ready. The Pages project and the domain were not created fro
 pnpm ship
 ```
 
-From the app repository, `pnpm ship` runs that same site command. Confirm the Cloudflare account and that the Pages project `evergreener` exists before the first ship. Attach **evergreener.dev** when that name is the one you want.
+From the app repository, `pnpm ship` runs that same site command. The public domain is **evergreener.dev**. Confirm the Cloudflare account and that the Pages project `evergreener` exists before the first ship.

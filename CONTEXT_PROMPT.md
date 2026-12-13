@@ -12,7 +12,7 @@ The hero flow is `evergreen ./my-repo --resume` (or `--checks mechanical` with n
 - **Styling:** IBM Plex Sans and IBM Plex Mono. No Tailwind.
 - **Database/Storage:** None. Run files live under `runs/` or `fixtures/demo-runs`. The only write in a runs directory is `.evergreener-triage.json`.
 - **AI/LLM:** Optional. `--endpoint` plus `--model`, or a dynamic import of `ollanet` (`scanNetwork({ lanScan: false })`, `resolveTarget`). No cloud API key.
-- **Deployment:** Public npm package `evergreener` from the repository root. Docs site in `site/` via FilePress, intended for Cloudflare Pages project `evergreener` and `https://evergreener.dev`. Neither is provisioned.
+- **Deployment:** Public npm package `evergreener` from the repository root. Git host is GitHub, `https://github.com/Catalyst-Forge-LLC/evergreener` (repository not created, not pushed). Docs site in `site/` via FilePress for Cloudflare Pages project `evergreener` and `https://evergreener.dev`. The Pages project is not provisioned. The Cloudflare account is still unstated.
 - **Local ports:** Lease `evergreener` is 5215. Lease `evergreener-site` is 5216. BugSweeper keeps 5213 and 5214.
 - **Key Dependencies:** SvelteKit, Vite, Vitest, IBM Plex. `ollanet`, FilePress, and Wrangler are optional or site-only.
 

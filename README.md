@@ -20,7 +20,7 @@ pnpm evergreen-all -- --workspace ./projects --checks mechanical --runs ../everg
 
 `--out` and `--runs` must sit outside the scanned repo. `--network` is the only switch that allows outbound link and registry checks.
 
-The docs site lives in `site/` and is aimed at `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
+The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). That repository is not created yet. The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
 
 ## Verify
 

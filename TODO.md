@@ -6,8 +6,9 @@
 - [x] Mechanical checks, jailed repo tools, and report files
 - [x] Dashboard for the demo fixture: heatmap, findings, copy refresh prompt, sweep form
 - [ ] Run a judgment scan against a real local model and read the skeptic output
-- [ ] Confirm the git host before the first push
-- [ ] Confirm `evergreener.dev` and the Cloudflare account before the first ship
+- [x] Git host is GitHub: `https://github.com/Catalyst-Forge-LLC/evergreener` (repository not created yet)
+- [x] Public domain is `evergreener.dev`
+- [ ] Confirm the Cloudflare account, and whether `evergreener.dev` is already registered, before the first ship
 
 ## Next
 

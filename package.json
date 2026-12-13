@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Local-first freshness scanner. Mechanical checks plus a skeptic pass, and a read-only SvelteKit dashboard.",
   "license": "MIT",
+  "homepage": "https://evergreener.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Catalyst-Forge-LLC/evergreener.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Catalyst-Forge-LLC/evergreener/issues"
+  },
   "type": "module",
   "bin": {
     "evergreen": "./engine/evergreen.mjs",
