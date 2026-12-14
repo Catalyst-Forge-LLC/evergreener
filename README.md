@@ -53,7 +53,7 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 
 Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, and lockfiles. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
-The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). That repository is not created yet. The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
+The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
 
 ## Verify
 

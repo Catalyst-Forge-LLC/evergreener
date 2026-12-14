@@ -7,7 +7,7 @@
 - [x] Dashboard for the demo fixture: heatmap, findings, copy refresh prompt, sweep form
 - [x] `--level`, `--pass`, deps checks, `known-advisories`, and Level 4 are in the engine (mocked model and OSV only)
 - [ ] Run a judgment scan against a real local model and read the skeptic output
-- [x] Git host is GitHub: `https://github.com/Catalyst-Forge-LLC/evergreener` (repository not created yet)
+- [x] Git host is GitHub: `https://github.com/Catalyst-Forge-LLC/evergreener`
 - [x] Public domain is `evergreener.dev`
 - [ ] Confirm the Cloudflare account, and whether `evergreener.dev` is already registered, before the first ship
 

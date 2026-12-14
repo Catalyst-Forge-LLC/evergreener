@@ -27,7 +27,7 @@ This document is the plan plus a record of what exists. As of 2026-12-14 the pro
 
 **Not built or not verified:**
 - **The judgment path has not been run against a real local model.** Stage 1, the skeptic, the second opinion, and Level 4 are covered by a mocked endpoint (`TODO.md`).
-- **No GitHub repository yet.** The planned host is `Catalyst-Forge-LLC/evergreener`. Nothing is pushed.
+- **GitHub repository exists** at `Catalyst-Forge-LLC/evergreener`. This engine work is on a branch and is not merged to `main`.
 - **Not published to npm.** The package is unpublished.
 - **The evergreener.dev Cloudflare setup is unconfirmed.** The account, the domain registration, and the Pages project `evergreener` are not created. Do not run `pnpm ship` yet.
 - **LocalHelm enrollment** waits for a release.
