@@ -39,8 +39,8 @@
     </div>
   </div>
   <div class="toolbar">
-    <select bind:value={lane} aria-label="Lane"><option value="all">All lanes</option><option value="mechanical">Mechanical</option><option value="judgment">Judgment</option></select>
-    <select bind:value={surface} aria-label="Surface"><option value="all">All surfaces</option><option value="docs">Docs</option><option value="agentContext">Agent context</option><option value="ci">CI</option><option value="code">Code</option></select>
+    <select bind:value={lane} aria-label="Lane"><option value="all">All lanes</option><option value="mechanical">Mechanical</option><option value="judgment">Judgment</option><option value="advisory">Advisory</option></select>
+    <select bind:value={surface} aria-label="Pass"><option value="all">All passes</option><option>deps</option><option>runtime</option><option>code</option><option>data</option><option>docs</option><option>agents</option><option>media</option><option>governance</option></select>
     <select bind:value={severity} aria-label="Severity"><option value="all">All severities</option><option>high</option><option>medium</option><option>low</option></select>
     <select bind:value={verdict} aria-label="Verdict"><option value="all">All verdicts</option><option>confirmed</option><option>uncertain</option><option>rejected</option><option>unverified</option></select>
     <input type="search" placeholder="Filter text" bind:value={q} aria-label="Filter findings" />
@@ -51,7 +51,7 @@
       {#each rows as finding (finding.id)}
         <button type="button" class="finding" class:selected={current?.id === finding.id} onclick={() => choose(finding)}>
           <strong>{finding.title}</strong>
-          <div class="quiet">{finding.severity} · {finding.lane} · {finding.file}:{finding.lines}{finding.ageDays != null ? ` · ${finding.ageDays}d` : ""}</div>
+          <div class="quiet">{finding.advisorySeverity || finding.severity} · {finding.lane} · {finding.file}:{finding.lines}{finding.scope ? ` · ${finding.scope}` : ""}{finding.ageDays != null ? ` · ${finding.ageDays}d` : ""}</div>
         </button>
       {:else}
         <p>No findings match these filters.</p>

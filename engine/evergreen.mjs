@@ -4,38 +4,59 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { runMechanical, runNetworkChecks, surfaceFor } from "./mechanical.mjs";
+import { advisoryClause, applyBaseline, emptyAdvisories, meetsAdvisory, scanAdvisories } from "./advisories.mjs";
+import {
+  ADVISORY_NOTICE,
+  CHECKS,
+  JUDGMENT_IDS,
+  LEVEL_NAMES,
+  NO_MODEL_WARNING,
+  PASSES,
+  architectureIds,
+  buildLabel,
+  checkById,
+  countsFreshness,
+  engineVersion,
+  judgmentIdsFor,
+  onlyCheckBlock,
+  parseDuration,
+  parseLevel,
+  parsePasses,
+  passStatusMap,
+  resultLine,
+  selectChecks,
+  stageFlags,
+} from "./catalog.mjs";
+import { passFor } from "./classify.mjs";
+import { runDepChecks, runDepNetwork } from "./deps.mjs";
+import { buildRepoFacts } from "./facts.mjs";
+import { refreshEolTables, runMechanical, runNetworkChecks } from "./mechanical.mjs";
 import { discoverModels, resolveHost } from "./ollanet-bridge.mjs";
+import { resolveCacheDir } from "./osv.mjs";
 import {
   JailError,
   assertOutside,
   commitDates,
-  isInside,
   gitBlame,
   gitLog,
+  isInside,
   isSecretPath,
   listTracked,
+  listUntrackedLockfiles,
   readTracked,
   resolveRepo,
   searchRepo,
 } from "./repo-tools.mjs";
+import { selectForModel } from "./triage.mjs";
 
-const JUDGMENT_IDS = new Set([
-  "temporal-copy",
-  "factual-drift",
-  "docs-code-drift",
-  "agent-context-rot",
-  "terminology-drift",
-  "code-fossil",
-  "governance-drift",
-]);
 const SEVERITIES = new Set(["high", "medium", "low"]);
+const ADVISORY_SEVERITIES = new Set(["low", "moderate", "high", "critical"]);
 const FENCE = "```";
 
 function usage(message) {
   if (message) console.error("error: " + message);
   console.error(
-    "usage: evergreen <repo> [--endpoint <url>] [--host <target>] [--model <name>] [--checks mechanical|judgment|all] [--only-check <id>] [--network] [--since <ref|date>] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--no-double-check] [--fail-on high|medium|low] [--dry-run]",
+    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--dry-run]",
   );
   process.exit(2);
 }
@@ -46,17 +67,24 @@ function parseArgs(argv) {
     endpoint: null,
     host: null,
     model: null,
-    checks: "all",
+    level: null,
+    passes: null,
     only: [],
     network: false,
     since: null,
+    untouchedFor: null,
     out: null,
     resume: false,
     limit: Infinity,
     minConfidence: 0.65,
     verify: true,
-    doubleCheck: true,
+    doubleCheck: false,
+    noDoubleCheck: false,
     failOn: null,
+    failOnAdvisory: null,
+    baseline: null,
+    noCache: false,
+    cacheTtl: null,
     dryRun: false,
     timeoutMs: 120000,
     maxTokens: 2048,
@@ -71,18 +99,25 @@ function parseArgs(argv) {
       case "--endpoint": opts.endpoint = next(); break;
       case "--host": opts.host = next(); break;
       case "--model": opts.model = next(); break;
-      case "--checks": opts.checks = next(); break;
+      case "--level": opts.level = next(); break;
+      case "--pass": opts.passes = next(); break;
       case "--only-check": opts.only.push(next()); break;
       case "--network": opts.network = true; break;
       case "--since": opts.since = next(); break;
+      case "--untouched-for": opts.untouchedFor = next(); break;
       case "--out": opts.out = next(); break;
       case "--resume": opts.resume = true; break;
       case "--limit": opts.limit = Number(next()); break;
       case "--min-confidence": opts.minConfidence = Number(next()); break;
       case "--verify": opts.verify = true; break;
       case "--no-verify": opts.verify = false; break;
-      case "--no-double-check": opts.doubleCheck = false; break;
+      case "--double-check": opts.doubleCheck = true; break;
+      case "--no-double-check": opts.noDoubleCheck = true; break;
       case "--fail-on": opts.failOn = next(); break;
+      case "--fail-on-advisory": opts.failOnAdvisory = next(); break;
+      case "--baseline": opts.baseline = next(); break;
+      case "--no-cache": opts.noCache = true; break;
+      case "--cache-ttl": opts.cacheTtl = next(); break;
       case "--dry-run": opts.dryRun = true; break;
       case "--timeout": opts.timeoutMs = Number(next()); break;
       case "--max-tokens": opts.maxTokens = Number(next()); break;
@@ -97,10 +132,26 @@ function parseArgs(argv) {
     }
   }
   if (!opts.repoDir) usage("missing <repo>");
-  if (!["mechanical", "judgment", "all"].includes(opts.checks)) usage("--checks must be mechanical, judgment, or all");
+  if (opts.level != null) {
+    const level = parseLevel(opts.level);
+    if (!level) usage("--level must be 1-4 or offline, targeted, audit, architecture");
+    opts.level = level;
+  }
+  if (opts.passes != null) {
+    try {
+      opts.passes = parsePasses(opts.passes);
+    } catch (err) {
+      usage(err.message);
+    }
+  }
+  if (opts.doubleCheck && opts.noDoubleCheck) usage("pass only one of --double-check and --no-double-check");
   if (!(opts.limit > 0)) usage("--limit must be > 0");
   if (!(opts.minConfidence >= 0 && opts.minConfidence <= 1)) usage("--min-confidence must be between 0 and 1");
   if (opts.failOn && !SEVERITIES.has(opts.failOn)) usage("--fail-on must be high, medium, or low");
+  if (opts.failOnAdvisory && !ADVISORY_SEVERITIES.has(opts.failOnAdvisory)) usage("--fail-on-advisory must be low, moderate, high, or critical");
+  if (opts.failOnAdvisory && !opts.network) usage("--fail-on-advisory needs --network");
+  if (opts.untouchedFor && !/^\d+d$/.test(opts.untouchedFor)) usage("--untouched-for must look like 180d");
+  if (opts.cacheTtl != null && parseDuration(opts.cacheTtl) == null) usage("--cache-ttl must look like 6h, 24h, or 7d");
   if (opts.endpoint) opts.endpoint = opts.endpoint.replace(/\/+$/, "");
   return opts;
 }
@@ -125,14 +176,12 @@ function readConfig(repo) {
   return parsed;
 }
 
-function classify(rel, config) {
-  const surfaces = config.surfaces ?? {};
-  for (const name of ["agentContext", "docs", "ci", "code"]) {
-    const patterns = surfaces[name];
-    if (!Array.isArray(patterns)) continue;
-    if (patterns.some((pattern) => typeof pattern === "string" && (pattern === rel || matchGlob(rel, pattern)))) return name;
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
   }
-  return surfaceFor(rel);
 }
 
 function stripFences(raw) {
@@ -147,7 +196,7 @@ function stripFences(raw) {
   return text;
 }
 
-export function parseStage1(raw) {
+export function parseStage1(raw, allowed = null) {
   const text = stripFences(raw);
   let obj;
   try {
@@ -158,14 +207,16 @@ export function parseStage1(raw) {
   if (!obj || typeof obj !== "object" || !Array.isArray(obj.findings)) {
     throw new Error("stage 1 JSON must be {\"findings\":[]}");
   }
+  const ids = allowed instanceof Set ? allowed : allowed ? new Set(allowed) : JUDGMENT_IDS;
   const findings = [];
   for (const item of obj.findings) {
     if (!item || typeof item !== "object") continue;
-    if (!JUDGMENT_IDS.has(item.check)) continue;
+    if (!ids.has(item.check)) continue;
     if (!SEVERITIES.has(item.severity)) continue;
     if (typeof item.title !== "string" || !item.title.trim()) continue;
     if (typeof item.evidence !== "string" || !item.evidence.trim()) continue;
     const confidence = Number(item.confidence);
+    const file = typeof item.file === "string" ? item.file.replace(/\\/g, "/").replace(/^\.\//, "") : null;
     findings.push({
       lane: "judgment",
       check: item.check,
@@ -175,7 +226,8 @@ export function parseStage1(raw) {
       evidence: item.evidence.trim().slice(0, 1000),
       suggested_update: typeof item.suggested_update === "string" ? item.suggested_update.trim().slice(0, 1000) : "",
       confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.5,
-      surface: null,
+      surface: checkById(item.check)?.pass || checkById(item.check)?.passes?.[0] || null,
+      file,
     });
   }
   return findings;
@@ -190,24 +242,33 @@ export function chatCompletionsUrl(endpoint, backend) {
 function messageText(message) {
   const content = message?.content;
   if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("\n");
-  }
+  if (Array.isArray(content)) return content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("\n");
   return "";
 }
 
 function numberLines(text) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   const width = String(Math.max(lines.length, 1)).length;
   return lines.map((line, i) => String(i + 1).padStart(width, " ") + ": " + line).join("\n");
 }
 
-const STAGE1_SYSTEM = [
-  "You judge whether ONE numbered file is stale. Today, manifest versions, and recent commit dates are facts. Do not invent dates.",
-  "Respond with STRICT JSON only. Shape:",
-  '{"findings":[{"check":"temporal-copy|factual-drift|docs-code-drift|agent-context-rot|terminology-drift|code-fossil|governance-drift","severity":"high|medium|low","lines":"12","title":"...","evidence":"quote the stale text","suggested_update":"what to refresh","confidence":0.8}]}',
-  "Return {\"findings\":[]} when the file is current. Drop style nits.",
+function stage1System(ids) {
+  return [
+    "You judge whether ONE numbered file is stale. The repo-facts block is ground truth. Do not invent dates or versions.",
+    "Respond with STRICT JSON only. Shape:",
+    `{"findings":[{"check":"${ids.join("|")}","severity":"high|medium|low","lines":"12","title":"...","evidence":"quote the stale text","suggested_update":"what to refresh","confidence":0.8}]}`,
+    "Return {\"findings\":[]} when the file is current. Drop style nits. Use only the check ids listed above.",
+  ].join("\n");
+}
+
+const STAGE3_SYSTEM = [
+  "You look across one repository for outdated approaches and aging data models. The repo-facts block is ground truth.",
+  "outdated-approach: hand-rolled code the runtime or framework now ships, legacy framework patterns mixed into a newer codebase, workarounds for upstream bugs that were fixed.",
+  "aging-data-model: schemas, migrations, models, and serialization formats that predate the current ORM, framework, or runtime conventions.",
+  "Respond with STRICT JSON only.",
+  '{"findings":[{"check":"outdated-approach|aging-data-model","severity":"high|medium|low","file":"path","lines":"1","title":"...","evidence":"what is stale and which files show it","suggested_update":"...","confidence":0.8}]}',
+  "Return {\"findings\":[]} when nothing structural is stale. Every finding needs a file from the index.",
 ].join("\n");
 
 const TOOLS = [
@@ -307,11 +368,7 @@ function resultName(rel) {
 }
 
 function loadPrior(outDir, rel) {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(outDir, "files", resultName(rel)), "utf8"));
-  } catch {
-    return null;
-  }
+  return readJson(path.join(outDir, "files", resultName(rel)));
 }
 
 function writeJson(file, value) {
@@ -321,66 +378,25 @@ function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 
-function shown(finding, minConfidence) {
-  return finding.lane !== "judgment" || finding.confidence >= minConfidence;
-}
-
-function counts(findings, lane, verdict, minConfidence) {
-  const bag = { high: 0, medium: 0, low: 0 };
-  for (const finding of findings) {
-    if (!shown(finding, minConfidence)) continue;
-    if (lane && finding.lane !== lane) continue;
-    if (verdict && finding.verification?.verdict !== verdict && !(lane === "mechanical")) continue;
-    if (lane === "mechanical") bag[finding.severity] += 1;
-    else if (finding.verification?.verdict === "confirmed") bag[finding.verification.verified_severity || finding.severity] += 1;
-  }
-  return bag;
-}
-
-function freshness(findings, minConfidence) {
-  const scores = { code: 100, docs: 100, agentContext: 100, ci: 100 };
-  const weight = { high: 25, medium: 10, low: 4 };
-  for (const finding of findings) {
-    if (!shown(finding, minConfidence)) continue;
-    const keep = finding.lane === "mechanical" || finding.verification?.verdict === "confirmed";
-    if (!keep) continue;
-    const surface = finding.surface && scores[finding.surface] != null ? finding.surface : "code";
-    const severity = finding.verification?.verified_severity || finding.severity;
-    scores[surface] = Math.max(0, scores[surface] - (weight[severity] ?? 4));
-  }
-  return scores;
-}
-
-function renderReport(repoName, summary, findings) {
-  const lines = [`# Evergreen — ${repoName}`, "", `Generated ${summary.generated_at}.`, ""];
-  const section = (title, rows) => {
-    lines.push(`## ${title}`, "");
-    if (!rows.length) {
-      lines.push("None.", "");
-      return;
-    }
-    for (const row of rows) {
-      lines.push(`- **${row.severity}** \`${row.file}:${row.lines}\` ${row.title}`, `  ${row.evidence}` , "");
-    }
-  };
-  section("Mechanical", findings.filter((item) => item.lane === "mechanical"));
-  section("Confirmed judgment", findings.filter((item) => item.verification?.verdict === "confirmed"));
-  section("Uncertain", findings.filter((item) => item.verification?.verdict === "uncertain"));
-  section("Rejected", findings.filter((item) => item.verification?.verdict === "rejected"));
-  return lines.join("\n");
-}
-
 function rank(severity) {
   return severity === "high" ? 3 : severity === "medium" ? 2 : 1;
 }
 
 function meetsFail(findings, floor) {
   return findings.some((finding) => {
-    const confirmed = finding.lane === "mechanical" || finding.verification?.verdict === "confirmed";
+    if (finding.lane === "advisory") return false;
+    const confirmed = finding.lane !== "judgment" || finding.verification?.verdict === "confirmed";
     if (!confirmed) return false;
     const severity = finding.verification?.verified_severity || finding.severity;
     return rank(severity) >= rank(floor);
   });
+}
+
+function resumeCovers(prior, file, level, passes) {
+  if (!prior || prior.status !== "ok" || prior.sha1 !== file.sha1) return false;
+  if (!(Number(prior.level) >= level)) return false;
+  const stored = new Set(prior.passes || []);
+  return passes.every((pass) => stored.has(pass));
 }
 
 async function resolveModel(opts, config) {
@@ -394,11 +410,93 @@ async function resolveModel(opts, config) {
     return { endpoint: host.endpoint, model: opts.model || config.model.name, backend: host.backend };
   }
   const found = await discoverModels();
-  const self = found.servers?.find((server) => server.self && server.models.length) || found.servers?.find((server) => server.models.length);
+  const self = found.servers?.find((server) => server.self && server.models?.length) || found.servers?.find((server) => server.models?.length);
   if (self && (opts.model || self.models[0])) {
     return { endpoint: self.endpoint, model: opts.model || self.models[0], backend: self.backend === "openai" ? "openai" : "ollama" };
   }
   return null;
+}
+
+function loadBaseline(target) {
+  if (!target) return null;
+  const abs = path.resolve(target);
+  if (!fs.existsSync(abs)) {
+    console.error("error: baseline does not exist: " + abs);
+    process.exit(2);
+  }
+  const stat = fs.statSync(abs);
+  let file = abs;
+  if (stat.isDirectory()) {
+    if (fs.existsSync(path.join(abs, "advisories.json"))) file = path.join(abs, "advisories.json");
+    else if (fs.existsSync(path.join(abs, "summary.json"))) file = path.join(abs, "summary.json");
+    else return { checked: false };
+  }
+  const json = readJson(file);
+  if (!json) return { checked: false };
+  if (json.advisories?.items) return json.advisories;
+  if (Array.isArray(json.advisories) && json.advisories.every((item) => item?.key)) return { checked: true, items: json.advisories, queried_at: json.run?.generated_at || json.queried_at };
+  if (Array.isArray(json.items)) return json;
+  return { checked: false };
+}
+
+function annotateReachability(items, files, level) {
+  if (level < 2) return;
+  const blobs = files
+    .filter((file) => !file.path.endsWith("package.json") && !file.path.includes("node_modules"))
+    .map((file) => file.text);
+  for (const item of items) {
+    if (item.scope !== "runtime") {
+      item.reachability = "not traced";
+      continue;
+    }
+    const name = item.package;
+    const needles = [`"${name}"`, `'${name}'`];
+    item.reachability = blobs.some((text) => needles.some((needle) => text.includes(needle))) ? "imported" : "not seen in tracked source";
+  }
+}
+
+function renderReport(repoName, summary, findings) {
+  const lines = [`# Evergreen — ${repoName}`, "", summary.run.label, ""];
+  if (summary.advisories?.checked === false) {
+    lines.push(ADVISORY_NOTICE, "");
+  }
+  lines.push(`Generated ${summary.generated_at}.`, "");
+  const section = (title, rows) => {
+    lines.push(`## ${title}`, "");
+    if (!rows.length) {
+      lines.push("None.", "");
+      return;
+    }
+    for (const row of rows) {
+      const severity = row.advisory_severity || row.severity;
+      lines.push(`- **${severity}** \`${row.file}:${row.lines}\` ${row.title}`, `  ${row.evidence}`, "");
+    }
+  };
+  section("Mechanical", findings.filter((item) => item.lane === "mechanical" || item.lane === "network"));
+  section("Confirmed judgment", findings.filter((item) => item.verification?.verdict === "confirmed"));
+  section("Uncertain", findings.filter((item) => item.verification?.verdict === "uncertain"));
+  section("Rejected", findings.filter((item) => item.verification?.verdict === "rejected"));
+  if (summary.advisories?.checked === false) section("Advisories", []);
+  else section("Advisories", findings.filter((item) => item.lane === "advisory" && item.change !== "resolved"));
+  if (!findings.length) {
+    lines.push("No findings from the checks that ran.", "");
+    const skipped = summary.run.checks_not_run?.slice(0, 12).map((item) => `${item.id} (${item.reason})`) || [];
+    if (skipped.length) lines.push("Checks that did not run: " + skipped.join("; ") + ".", "");
+  }
+  return lines.join("\n");
+}
+
+function fileRecord(file, findings, level, passes) {
+  return {
+    file: file.path,
+    sha1: file.sha1,
+    status: "ok",
+    surface: file.pass,
+    level,
+    passes,
+    engine_version: engineVersion(),
+    findings,
+  };
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -423,9 +521,38 @@ export async function main(argv = process.argv.slice(2)) {
     console.error("error: " + err.message);
     process.exit(2);
   }
-  if (config.checks?.network === true) opts.network = true;
+  const stagesConfig = stageFlags(config);
+  if (stagesConfig.networkFromConfig) opts.network = true;
+
+  let requested = 2;
+  let levelSource = "default";
+  if (opts.level != null) {
+    requested = opts.level;
+    levelSource = "flag";
+  } else if (config.level != null) {
+    const parsed = parseLevel(config.level);
+    if (!parsed) usage("config level must be 1-4 or offline, targeted, audit, architecture");
+    requested = parsed;
+    levelSource = "config";
+  }
+  let passes = opts.passes;
+  if (!passes && Array.isArray(config.passes)) {
+    try {
+      passes = parsePasses(config.passes.join(","));
+    } catch (err) {
+      usage("config passes: " + err.message);
+    }
+  }
+  if (!passes) passes = PASSES.slice();
+
+  for (const id of opts.only) {
+    const block = onlyCheckBlock(id, { level: requested, passes, network: opts.network });
+    if (block) usage(block);
+  }
+  if (opts.failOnAdvisory && !passes.includes("deps")) usage("--fail-on-advisory needs pass deps");
+
   const ignore = Array.isArray(config.ignore) ? config.ignore : [];
-  const pinned = new Set((config.pinned ?? []).map((item) => item.path).filter(Boolean));
+  const pinned = new Set((config.pinned ?? []).map((item) => item?.path).filter(Boolean));
   let tracked = listTracked(repo).filter((rel) => !isSecretPath(rel) && !ignore.some((pattern) => matchGlob(rel, pattern)));
   if (opts.since) {
     try {
@@ -449,28 +576,54 @@ export async function main(argv = process.argv.slice(2)) {
   for (const rel of tracked) {
     try {
       const read = readTracked(repo, rel, new Set(tracked));
-      files.push({ ...read, surface: classify(rel, config) });
+      files.push({ ...read, pass: passFor(rel, config), surface: passFor(rel, config) });
     } catch (err) {
       if (err instanceof JailError) continue;
       throw err;
     }
   }
-  const limited = files.slice(0, opts.limit);
+  const dates = commitDates(repo, files.map((file) => file.path));
+  let selected = files;
+  if (opts.untouchedFor) {
+    const days = Number(opts.untouchedFor.slice(0, -1));
+    const cutoff = Date.now() - days * 86_400_000;
+    selected = selected.filter((file) => {
+      const stamp = dates[file.path] ? Date.parse(dates[file.path]) : null;
+      return stamp == null || stamp <= cutoff;
+    });
+  }
+  const limited = requested === 1 && Number.isFinite(opts.limit) ? selected.slice(0, opts.limit) : selected;
+  const judgmentFiles = selectForModel(limited, requested, opts.limit);
+
   if (opts.dryRun) {
-    const surfaces = { code: 0, docs: 0, agentContext: 0, ci: 0 };
+    const passCounts = Object.fromEntries(PASSES.map((pass) => [pass, 0]));
     let bytes = 0;
     for (const file of limited) {
-      surfaces[file.surface] = (surfaces[file.surface] ?? 0) + 1;
+      passCounts[file.pass] = (passCounts[file.pass] ?? 0) + 1;
       bytes += file.bytes;
     }
-    console.log(JSON.stringify({ repo: path.basename(repo), eligible: limited.map((file) => ({ path: file.path, surface: file.surface, bytes: file.bytes })), surfaces, bytes, pinned: [...pinned] }));
+    console.log(JSON.stringify({
+      repo: path.basename(repo),
+      level: requested,
+      level_name: LEVEL_NAMES[requested],
+      level_source: levelSource,
+      passes,
+      eligible: limited.map((file) => ({ path: file.path, surface: file.pass, bytes: file.bytes })),
+      judgment: judgmentFiles.map((file) => ({ path: file.path, surface: file.pass, bytes: file.bytes })),
+      surfaces: passCounts,
+      bytes,
+      pinned: [...pinned],
+      estimated_model_calls: requested >= 2 ? judgmentFiles.length + (requested >= 4 ? 1 : 0) : 0,
+      estimate: "stage 1 calls before the skeptic",
+    }));
     return;
   }
 
-  const wantJudgment = opts.checks !== "mechanical" && config.checks?.judgment !== false;
-  const wantMechanical = opts.checks !== "judgment" && config.checks?.mechanical !== false;
+  let level = requested;
+  let fallback = null;
   let model = null;
-  if (wantJudgment) {
+  const needModel = requested >= 2 && stagesConfig.judgment;
+  if (needModel) {
     try {
       model = await resolveModel(opts, config);
     } catch (err) {
@@ -478,110 +631,275 @@ export async function main(argv = process.argv.slice(2)) {
       process.exit(1);
     }
     if (!model?.endpoint || !model.model) {
-      console.error("error: judgment checks need --endpoint and --model, or a discoverable ollanet host. Pass --checks mechanical to skip the model.");
-      process.exit(1);
+      if (levelSource === "default") {
+        level = 1;
+        fallback = "no model found";
+        model = null;
+        console.error(NO_MODEL_WARNING);
+      } else {
+        console.error("error: no model found. Pass --endpoint and --model, install ollanet, or pass --level 1.");
+        process.exit(1);
+      }
+    }
+  } else if (requested >= 2 && !stagesConfig.judgment && levelSource === "default") {
+    level = 1;
+    fallback = "config checks.judgment is false";
+    console.error("warning: config checks.judgment is false; ran Level 1 only.");
+  }
+
+  const secondOpinion = level >= 3 ? !opts.noDoubleCheck : opts.doubleCheck;
+  const plan = selectChecks({
+    level,
+    passes,
+    network: opts.network,
+    only: opts.only,
+    mechanical: stagesConfig.mechanical,
+    judgment: stagesConfig.judgment && level >= 2,
+  });
+  const enabled = new Set(plan.ran);
+  const passStatus = passStatusMap({ level, passes, network: opts.network });
+  if (fallback === "no model found") {
+    for (const pass of PASSES) {
+      if (passStatus[pass] === "full" || passStatus[pass] === "partial") {
+        const owned = CHECKS.filter((check) => check.lane === "judgment" && (check.passes || [check.pass]).includes(pass));
+        if (owned.length && CHECKS.filter((check) => (check.passes || [check.pass]).includes(pass) && check.lane !== "judgment").every((check) => check.level > level || (check.network && !opts.network))) {
+          /* leave pass status from the level that ran */
+        }
+      }
     }
   }
 
   const outDir = assertOutside(repo, opts.out || path.resolve(process.cwd(), "runs", path.basename(repo)));
-  const dates = commitDates(repo, limited.map((file) => file.path));
-  const only = opts.only.length ? opts.only : null;
-  const mechanical = wantMechanical ? runMechanical({ files: limited, dates, only, pinned: [...pinned] }) : [];
-  const network = opts.network ? await runNetworkChecks({ files: limited, fetchImpl: globalThis.fetch, only }) : [];
-  const all = [...mechanical, ...network];
+  const previousSummary = readJson(path.join(outDir, "summary.json"));
+  const baseline = opts.baseline ? loadBaseline(opts.baseline) : previousSummary?.advisories?.checked ? previousSummary.advisories : null;
+  const now = new Date();
+  const facts = buildRepoFacts({ files: limited, dates, now, level });
+  let eolTables = null;
+  if (opts.network && enabled.has("eol-runtime-ci")) eolTables = await refreshEolTables(globalThis.fetch);
+  const mechanical = enabled.has("eol-runtime-ci") || [...enabled].some((id) => checkById(id)?.lane === "mechanical")
+    ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables })
+    : [];
+  const depOffline = runDepChecks({ files: limited, enabled });
+  const networkFindings = opts.network ? await runNetworkChecks({ files: limited, fetchImpl: globalThis.fetch, only: enabled }) : [];
+  const depNetwork = opts.network ? await runDepNetwork({ files: limited, fetchImpl: globalThis.fetch, enabled, now }) : [];
+
+  let advisories = emptyAdvisories(passes.includes("deps") ? (opts.network ? "OSV unreachable" : "--network not passed") : "pass deps not requested");
+  if (enabled.has("known-advisories")) {
+    const untracked = listUntrackedLockfiles(repo).filter((item) => !ignore.some((pattern) => matchGlob(item.path, pattern)));
+    advisories = await scanAdvisories({
+      files: limited,
+      manifests: limited,
+      untracked,
+      fetchImpl: globalThis.fetch,
+      cacheDir: opts.noCache ? null : resolveCacheDir({ outDir, repo, noCache: false }),
+      ttlMs: (opts.cacheTtl ? parseDuration(opts.cacheTtl) : 24 * 3600) * 1000,
+      noCache: opts.noCache,
+      now,
+      baseUrl: process.env.EVERGREEN_OSV_BASE,
+    });
+    annotateReachability(advisories.items || [], limited, level);
+    applyBaseline(advisories, baseline && baseline.checked !== false ? baseline : null);
+  } else if (passes.includes("deps") && !opts.network) {
+    console.error(ADVISORY_NOTICE);
+  }
+
+  const advisoryByFile = new Map();
+  for (const item of advisories.items || []) {
+    if (item.change === "resolved") continue;
+    const list = advisoryByFile.get(item.file) || [];
+    list.push(item);
+    advisoryByFile.set(item.file, list);
+  }
+  const offlineByFile = new Map();
+  for (const item of [...mechanical, ...depOffline, ...networkFindings, ...depNetwork]) {
+    if (item.lane !== "advisory" && passes.length && item.surface && !passes.includes(item.surface) && item.check !== "closed-todo" && item.check !== "verify-by") {
+      /* by-file checks already filtered */
+    }
+    const list = offlineByFile.get(item.file) || [];
+    list.push(item);
+    offlineByFile.set(item.file, list);
+  }
+
   let consecutive = 0;
-  const aborted = { value: false };
+  let aborted = false;
   const onStop = () => process.exit(130);
   process.once("SIGINT", onStop);
+  const trackedSet = new Set(tracked);
+  const modelOpts = model ? { ...model, timeoutMs: opts.timeoutMs, maxTokens: opts.maxTokens, doubleCheck: secondOpinion && opts.verify } : null;
+  const judgmentSet = new Set(judgmentFiles.map((file) => file.path));
+  let rescanned = false;
 
   for (const file of limited) {
     const prior = opts.resume ? loadPrior(outDir, file.path) : null;
-    if (prior?.status === "ok" && prior.sha1 === file.sha1) continue;
-    const mine = all.filter((item) => item.file === file.path);
+    const covered = resumeCovers(prior, file, level, passes);
+    const mine = [...(offlineByFile.get(file.path) || []), ...(advisoryByFile.get(file.path) || [])];
+    if (covered) {
+      const kept = (prior.findings || []).filter((item) => item.lane !== "advisory" && item.check !== "known-advisories");
+      writeJson(path.join(outDir, "files", resultName(file.path)), { ...prior, level: prior.level, passes: prior.passes, findings: [...kept, ...(advisoryByFile.get(file.path) || [])] });
+      continue;
+    }
+    rescanned = true;
     let judgment = [];
-    if (wantJudgment && !pinned.has(file.path) && (!only || only.some((id) => JUDGMENT_IDS.has(id)))) {
-      const context = [
-        "Today: " + new Date().toISOString().slice(0, 10),
-        "Recent commit: " + (dates[file.path] || "unknown"),
-      ].join("\n");
+    const ids = judgmentSet.has(file.path) ? judgmentIdsFor(file.path, file.pass, level, passes, stagesConfig.judgment) : [];
+    const wanted = opts.only.length ? ids.filter((id) => opts.only.includes(id)) : ids;
+    if (modelOpts && wanted.length && !pinned.has(file.path)) {
+      const context = [facts, "File last commit: " + (dates[file.path] ? String(dates[file.path]).slice(0, 10) : "unknown"), "Pass: " + file.pass].join("\n");
       try {
-        const response = await complete(
-          { ...model, timeoutMs: opts.timeoutMs, maxTokens: opts.maxTokens },
-          [
-            { role: "system", content: STAGE1_SYSTEM },
-            { role: "user", content: context + "\n\n" + numberLines(file.text).slice(0, 24000) },
-          ],
-        );
+        const response = await complete(modelOpts, [
+          { role: "system", content: stage1System(wanted) },
+          { role: "user", content: context + "\n\n" + numberLines(file.text).slice(0, 24000) },
+        ]);
         consecutive = 0;
-        judgment = parseStage1(messageText(response.choices?.[0]?.message)).map((item) => ({ ...item, file: file.path, surface: item.surface || file.surface }));
-        if (only) judgment = judgment.filter((item) => only.includes(item.check));
+        judgment = parseStage1(messageText(response.choices?.[0]?.message), new Set(wanted)).map((item) => {
+          const meta = checkById(item.check);
+          const owns = meta?.passes || (meta?.pass ? [meta.pass] : []);
+          return {
+            ...item,
+            file: file.path,
+            surface: owns.includes(file.pass) ? file.pass : meta?.pass || file.pass,
+          };
+        });
         if (opts.verify) {
           for (const candidate of judgment) {
             if (candidate.confidence < opts.minConfidence) continue;
-            const verification = await verifyOne({ ...model, timeoutMs: opts.timeoutMs, maxTokens: opts.maxTokens, doubleCheck: opts.doubleCheck }, repo, new Set(tracked), candidate, numberLines(file.text).slice(0, 12000));
-            candidate.verification = verification;
+            candidate.verification = await verifyOne(modelOpts, repo, trackedSet, candidate, numberLines(file.text).slice(0, 12000));
             consecutive = 0;
           }
         }
       } catch (err) {
         consecutive += 1;
-        const record = {
-          file: file.path,
-          sha1: file.sha1,
-          status: "error",
-          surface: file.surface,
-          error: err instanceof Error ? err.message : String(err),
-          findings: mine,
-        };
+        const record = { ...fileRecord(file, mine, level, passes), status: "error", error: err instanceof Error ? err.message : String(err) };
         writeJson(path.join(outDir, "files", resultName(file.path)), record);
         console.error(record.error);
         if (consecutive >= 5) {
-          aborted.value = true;
+          aborted = true;
           break;
         }
         continue;
       }
     }
-    const findings = [...mine, ...judgment];
-    writeJson(path.join(outDir, "files", resultName(file.path)), {
-      file: file.path,
-      sha1: file.sha1,
-      status: "ok",
-      surface: file.surface,
-      findings,
-    });
+    writeJson(path.join(outDir, "files", resultName(file.path)), fileRecord(file, [...mine, ...judgment], level, passes));
+  }
+
+  if (!aborted && level >= 4 && modelOpts && stagesConfig.judgment && (rescanned || !(previousSummary?.run?.level >= 4 && previousSummary?.run?.stages?.architecture))) {
+    const index = judgmentFiles.map((file) => `${file.path} (${file.pass})`).slice(0, 400).join("\n");
+    const priorFindings = [];
+    const filesDir = path.join(outDir, "files");
+    if (fs.existsSync(filesDir)) {
+      for (const name of fs.readdirSync(filesDir)) {
+        const record = readJson(path.join(filesDir, name));
+        for (const item of record?.findings || []) {
+          if (item.verification?.verdict === "confirmed" || item.lane === "mechanical") priorFindings.push({ check: item.check, file: item.file, title: item.title, evidence: item.evidence });
+        }
+      }
+    }
+    try {
+      const response = await complete(modelOpts, [
+        { role: "system", content: STAGE3_SYSTEM },
+        { role: "user", content: facts + "\n\nFile index:\n" + index + "\n\nFindings so far:\n" + JSON.stringify(priorFindings.slice(0, 80)) },
+      ]);
+      const allowed = new Set(architectureIds(level));
+      const found = parseStage1(messageText(response.choices?.[0]?.message), allowed).filter((item) => item.file && trackedSet.has(item.file));
+      if (opts.verify) {
+        for (const candidate of found) {
+          if (candidate.confidence < opts.minConfidence) continue;
+          const target = limited.find((file) => file.path === candidate.file);
+          candidate.verification = await verifyOne(modelOpts, repo, trackedSet, candidate, target ? numberLines(target.text).slice(0, 12000) : candidate.evidence);
+        }
+      }
+      for (const item of found) {
+        const recordPath = path.join(outDir, "files", resultName(item.file));
+        const record = readJson(recordPath) || fileRecord(limited.find((file) => file.path === item.file) || { path: item.file, sha1: "", pass: item.surface }, [], level, passes);
+        record.findings = [...(record.findings || []).filter((row) => row.check !== item.check || row.title !== item.title), item];
+        record.level = Math.max(Number(record.level) || 0, level);
+        writeJson(recordPath, record);
+      }
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : err);
+      consecutive += 1;
+      if (consecutive >= 5) aborted = true;
+    }
   }
 
   const written = [];
   const filesDir = path.join(outDir, "files");
+  let scannedOk = 0;
+  let errored = 0;
   if (fs.existsSync(filesDir)) {
     for (const name of fs.readdirSync(filesDir)) {
       if (!name.endsWith(".json")) continue;
-      const record = JSON.parse(fs.readFileSync(path.join(filesDir, name), "utf8"));
+      const record = readJson(path.join(filesDir, name));
+      if (!record) continue;
+      if (record.status === "error") errored += 1;
+      else scannedOk += 1;
       if (Array.isArray(record.findings)) written.push(...record.findings);
     }
   }
+  const totals = countsFreshness(written, passStatus, opts.minConfidence);
+  const examined = level >= 2 ? judgmentFiles.length : limited.length;
+  const run = {
+    level,
+    level_requested: requested,
+    level_source: levelSource,
+    fallback_reason: fallback,
+    level_name: LEVEL_NAMES[level],
+    passes,
+    pass_status: passStatus,
+    network: opts.network,
+    stages: {
+      mechanical: plan.ran.some((id) => checkById(id)?.lane === "mechanical"),
+      stage1: level >= 2 && Boolean(model),
+      verify: level >= 2 && Boolean(model) && opts.verify,
+      second_opinion: level >= 3 && Boolean(model) && opts.verify && secondOpinion,
+      architecture: level >= 4 && Boolean(model),
+    },
+    model: model?.model ?? null,
+    engine_version: engineVersion(),
+    checks_ran: plan.ran,
+    checks_not_run: plan.notRun,
+    coverage: {
+      files_eligible: selected.length,
+      files_examined: examined,
+      files_not_examined: Math.max(0, selected.length - examined),
+    },
+    label: "",
+  };
+  const clause = opts.network && advisories.checked !== false ? advisoryClause(advisories) : "";
+  run.label = buildLabel({
+    level,
+    requested,
+    fallback,
+    network: opts.network,
+    passes,
+    passStatus,
+    advisoryClause: clause,
+  });
   const summary = {
     repo: path.basename(repo),
     repoRoot: repo,
-    generated_at: new Date().toISOString(),
+    generated_at: now.toISOString(),
     model: model?.model ?? null,
-    eligible: limited.length,
-    scanned_ok: limited.length,
-    errored: consecutive > 0 && aborted.value ? 1 : 0,
-    pending: 0,
-    mechanical: counts(written, "mechanical", null, opts.minConfidence),
-    confirmed: counts(written, "judgment", "confirmed", opts.minConfidence),
-    uncertain: written.filter((item) => shown(item, opts.minConfidence) && item.verification?.verdict === "uncertain").length,
-    rejected: written.filter((item) => shown(item, opts.minConfidence) && item.verification?.verdict === "rejected").length,
-    unverified: written.filter((item) => shown(item, opts.minConfidence) && item.lane === "judgment" && !item.verification).length,
-    surfaces: freshness(written, opts.minConfidence),
+    eligible: selected.length,
+    scanned_ok: scannedOk,
+    errored,
+    pending: aborted ? Math.max(0, limited.length - scannedOk - errored) : 0,
+    mechanical: totals.mechanical,
+    confirmed: totals.confirmed,
+    uncertain: totals.uncertain,
+    rejected: totals.rejected,
+    unverified: totals.unverified,
+    surfaces: totals.scores,
+    run,
+    advisories,
   };
   writeJson(path.join(outDir, "summary.json"), summary);
   fs.writeFileSync(path.join(outDir, "EVERGREEN.md"), renderReport(summary.repo, summary, written));
-  console.log(JSON.stringify({ out: outDir, eligible: summary.eligible, surfaces: summary.surfaces }));
-  if (aborted.value) process.exit(3);
+  const counted = written.filter((item) => item.lane !== "advisory" && item.change !== "resolved" && (item.lane !== "judgment" || item.verification?.verdict === "confirmed")).length;
+  console.log(resultLine({ level, findingCount: counted, checksRan: plan.ran, advisories, passStatus }));
+  console.log(JSON.stringify({ out: outDir, eligible: summary.eligible, surfaces: summary.surfaces, label: run.label }));
+  if (aborted) process.exit(3);
   if (opts.failOn && meetsFail(written, opts.failOn)) process.exit(4);
+  if (opts.failOnAdvisory && meetsAdvisory(advisories.items, opts.failOnAdvisory)) process.exit(4);
 }
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

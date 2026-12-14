@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Finding, Lane, Metrics, RepoRow, Severity, SeverityCounts, Surface, SurfaceScores, TriageState, Verdict } from "#lib/types";
+import type { Finding, Lane, Metrics, PassName, RepoRow, Severity, SeverityCounts, Surface, SurfaceScores, TriageState, Verdict } from "#lib/types";
 import { readTriage, type TriageFile } from "./triage";
 
 export interface LoadedRuns {
@@ -19,8 +19,10 @@ function emptyCounts(): SeverityCounts {
   return { high: 0, medium: 0, low: 0 };
 }
 
+const PASSES: PassName[] = ["deps", "runtime", "code", "data", "docs", "agents", "media", "governance"];
+
 function emptySurfaces(): SurfaceScores {
-  return { code: 100, docs: 100, agentContext: 100, ci: 100 };
+  return { deps: null, runtime: null, code: null, data: null, docs: null, agents: null, media: null, governance: null };
 }
 
 function asSeverity(value: unknown): Severity {
@@ -31,12 +33,15 @@ function asSeverity(value: unknown): Severity {
 
 function asSurface(value: unknown): Surface {
   const text = String(value ?? "");
-  if (text === "code" || text === "docs" || text === "agentContext" || text === "ci") return text;
+  if (text === "agentContext") return "agents";
+  if (text === "ci") return "runtime";
+  if ((PASSES as string[]).includes(text)) return text as Surface;
   return "code";
 }
 
 function asLane(value: unknown): Lane {
-  return value === "judgment" ? "judgment" : "mechanical";
+  if (value === "judgment" || value === "advisory" || value === "mechanical") return value;
+  return "mechanical";
 }
 
 function readJson(file: string): Record<string, unknown> | null {
@@ -93,6 +98,8 @@ function findingsFromFile(repo: string, repoRoot: string | null, record: Record<
       ageDays: Number.isFinite(age) ? age : null,
       verdict: verdictOf(raw, lane),
       triage: triageState,
+      advisorySeverity: typeof raw.advisory_severity === "string" ? raw.advisory_severity : null,
+      scope: typeof raw.scope === "string" ? raw.scope : null,
     });
   }
   return out;
@@ -104,14 +111,19 @@ function addCounts(target: SeverityCounts, source: SeverityCounts) {
   target.low += source.low;
 }
 
+function scoreValue(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
+}
+
 function scoresFrom(raw: unknown): SurfaceScores {
   const base = emptySurfaces();
   if (!raw || typeof raw !== "object") return base;
   const record = raw as Record<string, unknown>;
-  for (const key of Object.keys(base) as Array<keyof SurfaceScores>) {
-    const n = Number(record[key]);
-    if (Number.isFinite(n)) base[key] = Math.max(0, Math.min(100, n));
-  }
+  for (const pass of PASSES) base[pass] = scoreValue(record[pass]);
+  if (base.agents == null) base.agents = scoreValue(record.agentContext);
+  if (base.runtime == null) base.runtime = scoreValue(record.ci);
   return base;
 }
 
@@ -201,6 +213,9 @@ function readRuns(dir: string): LoadedRuns {
       rejected: repoFindings.filter((item) => item.verdict === "rejected").length,
       surfaces: scoresFrom(summary?.surfaces),
       status: summary ? "scanned" : "empty",
+      label: typeof (summary?.run as { label?: unknown } | undefined)?.label === "string" ? String((summary?.run as { label: string }).label) : null,
+      advisoriesChecked: advisoryChecked(summary?.advisories),
+      advisoryTotal: advisoryTotal(summary?.advisories),
     });
   }
   const metrics = empty.metrics;
@@ -216,8 +231,9 @@ function readRuns(dir: string): LoadedRuns {
   if (repos.length === 1) metrics.surfaces = repos[0].surfaces;
   else if (repos.length > 1) {
     metrics.surfaces = emptySurfaces();
-    for (const key of Object.keys(metrics.surfaces) as Array<keyof SurfaceScores>) {
-      metrics.surfaces[key] = Math.round(repos.reduce((sum, repo) => sum + repo.surfaces[key], 0) / repos.length);
+    for (const key of PASSES) {
+      const nums = repos.map((repo) => repo.surfaces[key]).filter((score): score is number => score != null);
+      metrics.surfaces[key] = nums.length === repos.length ? Math.round(nums.reduce((sum, score) => sum + score, 0) / nums.length) : null;
     }
   }
   return {
@@ -228,6 +244,19 @@ function readRuns(dir: string): LoadedRuns {
     repos,
     findings,
   };
+}
+
+function advisoryChecked(raw: unknown): boolean | "partial" | null {
+  if (!raw || typeof raw !== "object") return null;
+  const checked = (raw as { checked?: unknown }).checked;
+  if (checked === true || checked === false || checked === "partial") return checked;
+  return null;
+}
+
+function advisoryTotal(raw: unknown): number | null {
+  if (!raw || typeof raw !== "object") return null;
+  const total = Number((raw as { counts?: { total?: unknown } }).counts?.total);
+  return Number.isFinite(total) ? total : null;
 }
 
 function countLane(findings: Finding[], lane: Finding["lane"]): SeverityCounts {

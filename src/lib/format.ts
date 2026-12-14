@@ -11,6 +11,7 @@ export function formatConfidence(n: number): string {
 }
 
 export function surfaceLabel(surface: string): string {
-  if (surface === "agentContext") return "agent context";
+  if (surface === "agentContext" || surface === "agents") return "agents";
+  if (surface === "ci") return "runtime";
   return surface;
 }

@@ -14,7 +14,8 @@ export async function POST({ request }: { request: Request }) {
     const state = startUiSweep({
       mode: body.mode === "workspace" ? "workspace" : "repo",
       target: String(body.target ?? ""),
-      checks: String(body.checks ?? "mechanical"),
+      level: String(body.level ?? ""),
+      passes: String(body.passes ?? ""),
       endpoint: String(body.endpoint ?? ""),
       model: String(body.model ?? ""),
       host: String(body.host ?? ""),
