@@ -4,7 +4,7 @@ const github = "https://github.com/Catalyst-Forge-LLC/evergreener";
 
 export default defineFilepressConfig({
   title: "Evergreener",
-  description: "Local-first freshness scanner for docs, agent instructions, and project facts already on disk.",
+  description: "Local-first scanner for anything in a repository that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent instructions.",
   tagline: "Find what went stale.",
   lede: "A read-only CLI plus a local dashboard. The model endpoint is yours.",
   url: "https://evergreener.dev",

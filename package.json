@@ -1,7 +1,7 @@
 {
   "name": "evergreener",
   "version": "0.1.0",
-  "description": "Local-first freshness scanner. Mechanical checks plus a skeptic pass, and a read-only SvelteKit dashboard.",
+  "description": "Local-first scanner for anything in a repo that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent files. Mechanical checks plus a skeptic pass, and a read-only SvelteKit dashboard.",
   "license": "MIT",
   "homepage": "https://evergreener.dev",
   "repository": {

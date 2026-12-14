@@ -1,8 +1,8 @@
 # Evergreener - Project Context Prompt
 
-Evergreener is a public, local-first freshness scanner. It reports stale docs, agent instructions, CI pins, and project facts. BugSweeper is the private sibling and looks for bugs. Do not copy BugSweeper's `private: true` package rule.
+Evergreener is a public, local-first freshness scanner. It reports anything in a repo that has gone stale: dependencies, outdated approaches and idioms, aging data structures, EOL runtimes and CI pins, docs, agent instructions, and project facts. The engine covers part of that today (see README, "Coverage today"). BugSweeper is the private sibling and looks for bugs. Do not copy BugSweeper's `private: true` package rule.
 
-The hero flow is `evergreen ./my-repo --resume` (or `--checks mechanical` with no model), writing `EVERGREEN.md`, `summary.json`, and `files/*.json` outside the repo, then reading them in the dashboard at `http://127.0.0.1:5215`.
+The hero flow is `evergreen ./my-repo --resume` (or `--level 1` with no model; the engine still takes the old `--checks` flag until the change lands in code), writing `EVERGREEN.md`, `summary.json`, and `files/*.json` outside the repo, then reading them in the dashboard at `http://127.0.0.1:5215`.
 
 ## Tech Stack
 
@@ -86,3 +86,4 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 - Operator locked the brief and chose `evergreen-all`.
 - Scaffolded the CLI, the dashboard, and the demo fixture. `pnpm verify` passed and the dashboard was checked in the browser on `127.0.0.1:5215`.
 - FilePress build succeeded after the guides moved from `site/docs/` to `site/pages/`, which is the directory this FilePress version prerenders.
+
