@@ -38,6 +38,9 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 | `stale-media` | 1 | media | Implemented. README Markdown images only |
 | `inactive-codeowners` | 1 | governance | Implemented. Paths only |
 | `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->` |
+| `xfacts-label-drift` | 1 | docs | Implemented. `APP_FACTS.md` versus manifests, license, and `generated.date`. Missing file is info, and only when `xfacts.expect` includes `appfacts` |
+| `featurefacts-drift` | 1 | docs | Implemented. Manifest fingerprint and sha256, plus listed bins, commands, and routes |
+| `xfacts-prose` | 2 | docs | Implemented. Optional judgment of `APP_FACTS.md` prose. Tests use a mocked model |
 | `agent-dead-refs` | 1 | agents | Implemented. Missing paths and package scripts named in agent files |
 | `superseded-deps`, `unneeded-polyfill` | 1 | deps | Implemented. Offline tables |
 | `dead-links` | 1 + `--network` | docs | Implemented. Markdown, 404 and 410 only |

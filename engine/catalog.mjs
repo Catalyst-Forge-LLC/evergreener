@@ -39,6 +39,8 @@ export const CHECKS = [
   { id: "unneeded-polyfill", lane: "mechanical", pass: "deps", level: 1 },
   { id: "legacy-tool-config", lane: "mechanical", pass: "runtime", level: 1 },
   { id: "agent-dead-refs", lane: "mechanical", pass: "agents", level: 1 },
+  { id: "xfacts-label-drift", lane: "mechanical", pass: "docs", level: 1 },
+  { id: "featurefacts-drift", lane: "mechanical", pass: "docs", level: 1 },
   { id: "dead-links", lane: "network", pass: "docs", level: 1, network: true },
   { id: "archived-deps", lane: "network", pass: "deps", level: 1, network: true },
   { id: "outdated-deps", lane: "network", pass: "deps", level: 1, network: true },
@@ -46,6 +48,7 @@ export const CHECKS = [
   { id: "temporal-copy", lane: "judgment", passes: ["docs", "agents"], level: 2 },
   { id: "factual-drift", lane: "judgment", pass: "docs", level: 2 },
   { id: "docs-code-drift", lane: "judgment", pass: "docs", level: 2 },
+  { id: "xfacts-prose", lane: "judgment", pass: "docs", level: 2 },
   { id: "agent-context-rot", lane: "judgment", pass: "agents", level: 2 },
   { id: "governance-drift", lane: "judgment", pass: "governance", level: 2 },
   { id: "dependency-drift", lane: "judgment", pass: "deps", level: 2 },
@@ -195,6 +198,10 @@ export function judgmentIdsFor(filePath, filePass, level, passes, judgmentOn) {
     if (check.lane !== "judgment" || check.level > level || check.level >= 4) continue;
     const owns = ownersOf(check);
     if (!owns.some((pass) => selected.has(pass))) continue;
+    if (check.id === "xfacts-prose") {
+      if (filePath.split("/").pop() === "APP_FACTS.md") ids.push(check.id);
+      continue;
+    }
     const packageMeta = check.id === "governance-drift" && selected.has("governance") && filePath.endsWith("package.json");
     if (owns.includes(filePass) || packageMeta) ids.push(check.id);
   }
@@ -223,7 +230,7 @@ export function countsFreshness(findings, passStatus, minConfidence) {
   let rejected = 0;
   let unverified = 0;
   for (const finding of findings) {
-    if (finding.lane === "advisory") continue;
+    if (finding.lane === "advisory" || finding.severity === "info") continue;
     if (!shown(finding, minConfidence)) continue;
     if (finding.lane === "judgment") {
       const verdict = finding.verification?.verdict;

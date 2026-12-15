@@ -27,7 +27,7 @@ function emptySurfaces(): SurfaceScores {
 
 function asSeverity(value: unknown): Severity {
   const text = String(value ?? "").toLowerCase();
-  if (text === "high" || text === "medium" || text === "low") return text;
+  if (text === "high" || text === "medium" || text === "low" || text === "info") return text;
   return "low";
 }
 
@@ -262,6 +262,7 @@ function advisoryTotal(raw: unknown): number | null {
 function countLane(findings: Finding[], lane: Finding["lane"]): SeverityCounts {
   const counts = emptyCounts();
   for (const finding of findings) {
+    if (finding.severity === "info") continue;
     if (finding.lane === lane && (lane === "mechanical" || finding.verdict === "confirmed")) counts[finding.severity] += 1;
   }
   return counts;
@@ -270,6 +271,7 @@ function countLane(findings: Finding[], lane: Finding["lane"]): SeverityCounts {
 function countVerdict(findings: Finding[], verdict: Finding["verdict"]): SeverityCounts {
   const counts = emptyCounts();
   for (const finding of findings) {
+    if (finding.severity === "info") continue;
     if (finding.lane === "judgment" && finding.verdict === verdict) counts[finding.severity] += 1;
   }
   return counts;

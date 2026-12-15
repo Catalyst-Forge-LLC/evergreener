@@ -10,10 +10,13 @@ order: 5
 
 `surfaces` keys are pass names: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`.
 
+`xfacts.expect` opts a repo into a missing-label notice. `xfacts.generated_max_age_days` changes how old `APP_FACTS.md` `generated.date` may be before it is stale. The default is 180. The notice is severity info and does not change the freshness score.
+
 ```json
 {
   "level": 1,
   "passes": ["deps", "runtime", "docs"],
+  "xfacts": { "expect": ["appfacts"], "generated_max_age_days": 180 },
   "ignore": ["docs/archive/**"],
   "pinned": [{ "path": "docs/history.md", "reason": "Intentional past tense" }]
 }

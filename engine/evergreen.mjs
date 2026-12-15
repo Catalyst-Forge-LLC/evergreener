@@ -48,6 +48,7 @@ import {
   searchRepo,
 } from "./repo-tools.mjs";
 import { selectForModel } from "./triage.mjs";
+import { runXFacts } from "./xfacts.mjs";
 
 const SEVERITIES = new Set(["high", "medium", "low"]);
 const ADVISORY_SEVERITIES = new Set(["low", "moderate", "high", "critical"]);
@@ -259,7 +260,11 @@ function stage1System(ids) {
     "Respond with STRICT JSON only. Shape:",
     `{"findings":[{"check":"${ids.join("|")}","severity":"high|medium|low","lines":"12","title":"...","evidence":"quote the stale text","suggested_update":"what to refresh","confidence":0.8}]}`,
     "Return {\"findings\":[]} when the file is current. Drop style nits. Use only the check ids listed above.",
-  ].join("\n");
+  ];
+  if (ids.includes("xfacts-prose")) {
+    lines.push("xfacts-prose: judge only whether the APP_FACTS.md prose (summary or purpose in the markdown body) still matches the README and the repo-facts block. Do not flag a body that merely restates its frontmatter. Do not recompute inputs_fingerprint.");
+  }
+  return lines.join("\n");
 }
 
 const STAGE3_SYSTEM = [
@@ -379,7 +384,10 @@ function writeJson(file, value) {
 }
 
 function rank(severity) {
-  return severity === "high" ? 3 : severity === "medium" ? 2 : 1;
+  if (severity === "high") return 3;
+  if (severity === "medium") return 2;
+  if (severity === "low") return 1;
+  return 0;
 }
 
 function meetsFail(findings, floor) {
@@ -680,6 +688,7 @@ export async function main(argv = process.argv.slice(2)) {
     ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables })
     : [];
   const depOffline = runDepChecks({ files: limited, enabled });
+  const xfacts = runXFacts({ files: limited, dates, now, enabled, config, pinned: [...pinned] });
   const networkFindings = opts.network ? await runNetworkChecks({ files: limited, fetchImpl: globalThis.fetch, only: enabled }) : [];
   const depNetwork = opts.network ? await runDepNetwork({ files: limited, fetchImpl: globalThis.fetch, enabled, now }) : [];
 
@@ -711,7 +720,7 @@ export async function main(argv = process.argv.slice(2)) {
     advisoryByFile.set(item.file, list);
   }
   const offlineByFile = new Map();
-  for (const item of [...mechanical, ...depOffline, ...networkFindings, ...depNetwork]) {
+  for (const item of [...mechanical, ...depOffline, ...xfacts, ...networkFindings, ...depNetwork]) {
     if (item.lane !== "advisory" && passes.length && item.surface && !passes.includes(item.surface) && item.check !== "closed-todo" && item.check !== "verify-by") {
       /* by-file checks already filtered */
     }

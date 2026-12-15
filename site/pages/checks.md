@@ -10,5 +10,7 @@ Level 1, with no model, covers end-of-life runtimes and CI pins (Node ranges plu
 
 With `--network`, Level 1 also checks dead links, deprecated or archived dependencies, packages a major version or 18 months behind, and known advisories from OSV. Advisory findings have their own severity and do not change the freshness score. A run without `--network` says advisories were not checked.
 
+Level 1 also reads xFacts labels when they are tracked. `xfacts-label-drift` compares `APP_FACTS.md` frontmatter with the package version, `key_dependencies`, license, and `generated.date`. It does not recompute `inputs_fingerprint`. A missing `APP_FACTS.md` is an info note only when `xfacts.expect` includes `appfacts`. `featurefacts-drift` compares `FEATURE_FACTS.md` with `.featurefacts/manifest.json` and checks listed bins, commands, and routes. At Level 2, `xfacts-prose` can ask the model whether the `APP_FACTS.md` prose still matches the README.
+
 Level 2 and 3 judgment checks cover time-anchored copy, factual drift, docs that disagree with the code, stale agent instructions, dependency drift, retired terminology, single-file code fossils, and governance drift. Level 3 and 4 add aging data models. Level 4 adds cross-file outdated approaches. Those judgment checks are implemented and tested against a mocked model. They have not been run against a live local model.
 

@@ -22,6 +22,7 @@ This document is the plan plus a record of what exists. As of 2026-12-14 the pro
 - The engine: `evergreen` and `evergreen-all`, mechanical checks, opt-in network checks, `known-advisories` (OSV, lockfiles, cache, workspace rollup), the jailed repo tools, and the optional ollanet bridge.
 - The run model: `--level` 1–4, `--pass`, the run record (`level`, `level_requested`, `level_source`, `fallback_reason`, `passes`, null scores for unexamined passes). `--checks` is removed. The default is Level 2, with the specified fallback to Level 1 when no model is found.
 - Repo-facts, file triage, `--untouched-for`, Level 3 second opinion, and Level 4 `outdated-approach` / `aging-data-model`. Tests use mocked HTTP and a mocked model. They do not call live OSV or a live model.
+- xFacts label checks, offline at Level 1: `xfacts-label-drift` and `featurefacts-drift`. Level 2 may also judge `APP_FACTS.md` prose (`xfacts-prose`). A missing `APP_FACTS.md` is reported only when `xfacts.expect` includes `appfacts`, and that finding is severity `info` (it does not change the freshness score).
 - Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`, workspace `advisories.json`) and the read-only SvelteKit dashboard (pass heatmap, including "not examined", plus an advisories column).
 - A Vitest suite and the FilePress docs in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
 
@@ -255,7 +256,7 @@ The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed be
 
 Each check has one owning pass and a level. A check runs when the run's level is at or above its level and its pass is selected. **Network** checks also need `--network`. Cross-file checks marked *by file* take the pass of the file they hit.
 
-Today the engine has no levels, so the Level column says where an implemented check will sit, not how it is selected now.
+The Level column is how the engine selects the check: it runs when the run level is at or above that level and the pass is selected.
 
 ### Implemented
 
@@ -268,6 +269,9 @@ Today the engine has no levels, so the Level column says where an implemented ch
 | `inactive-codeowners` | Mechanical | `governance` | 1 | `CODEOWNERS` paths that are missing or untouched for a year. Handles are not checked. |
 | `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason, and past dates in fixtures. |
 | `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. |
+| `xfacts-label-drift` | Mechanical | `docs` | 1 | `APP_FACTS.md` frontmatter versus package manifests, LICENSE, and `generated.date`. A missing file is an info finding only when `xfacts.expect` includes `appfacts`. Does not recompute `inputs_fingerprint`. |
+| `featurefacts-drift` | Mechanical | `docs` | 1 | `FEATURE_FACTS.md` versus `.featurefacts/manifest.json` (projection fingerprint and artifact sha256) and listed commands, bins, and routes. |
+| `xfacts-prose` | Judgment | `docs` | 2 | Optional. On `APP_FACTS.md` only, whether the prose still matches the README and the repo-facts block. |
 | `dead-links` | Network | `docs` | 1 + `--network` | Markdown links returning 404 or 410 (first 20 unique URLs, HEAD only). |
 | `archived-deps` | Network | `deps` | 1 + `--network` | npm packages whose latest version is marked deprecated (first 15 dependencies). |
 | `temporal-copy` | Judgment | `docs`, `agents` | 2 (targeted files), 3 (all) | Time-anchored prose like "new in 2024", "coming soon", "currently in beta", or finished migrations. |

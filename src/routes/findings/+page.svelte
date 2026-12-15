@@ -41,7 +41,7 @@
   <div class="toolbar">
     <select bind:value={lane} aria-label="Lane"><option value="all">All lanes</option><option value="mechanical">Mechanical</option><option value="judgment">Judgment</option><option value="advisory">Advisory</option></select>
     <select bind:value={surface} aria-label="Pass"><option value="all">All passes</option><option>deps</option><option>runtime</option><option>code</option><option>data</option><option>docs</option><option>agents</option><option>media</option><option>governance</option></select>
-    <select bind:value={severity} aria-label="Severity"><option value="all">All severities</option><option>high</option><option>medium</option><option>low</option></select>
+    <select bind:value={severity} aria-label="Severity"><option value="all">All severities</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
     <select bind:value={verdict} aria-label="Verdict"><option value="all">All verdicts</option><option>confirmed</option><option>uncertain</option><option>rejected</option><option>unverified</option></select>
     <input type="search" placeholder="Filter text" bind:value={q} aria-label="Filter findings" />
     <span class="quiet">{rows.length} findings</span>
