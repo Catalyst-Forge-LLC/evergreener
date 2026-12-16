@@ -25,7 +25,7 @@ This document is the plan plus a record of what exists. The engine is on `main` 
 - Judgment Levels 2 and 3 have been run against a local model (`--endpoint` and `--model`, or ollanet when discovery finds one). Level 4 is covered by the mocked endpoint.
 - xFacts label checks, offline at Level 1: `xfacts-label-drift` and `featurefacts-drift`. Level 2 may also judge `APP_FACTS.md` prose (`xfacts-prose`). A missing `APP_FACTS.md` is reported only when `xfacts.expect` includes `appfacts`, and that finding is severity `info` (it does not change the freshness score).
 - Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`, workspace `advisories.json`) and the read-only SvelteKit dashboard (pass heatmap, including "not examined", plus an advisories column).
-- A Vitest suite and the FilePress docs in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
+- A Vitest suite and the FilePress site in `site/`. Guides are Markdown under `site/docs/` and mount at `/docs`. Home and about stay in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
 
 **Not built:**
 - **Not published to npm.** The package is unpublished. The repository is [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener).
@@ -196,7 +196,7 @@ evergreen ./my-repo --level 1
 evergreen ./my-repo --level 2 --resume
 
 # Level 3: full audit, every file, skeptic plus second opinion (overnight)
-evergreen ./my-repo --level 3 --host my-macbook --model Qwen4-35B-A3B-oQ4e-mtp
+evergreen ./my-repo --level 3 --host my-macbook --model local-instruct
 
 # Level 4: cross-file architecture pass (outdated approaches, aging data structures)
 evergreen ./my-repo --level 4 --endpoint http://127.0.0.1:8000/v1 --model qwen3-32b
@@ -497,7 +497,7 @@ Optional read-only repo config (`evergreener.config.json`). `level` and `passes`
   ],
   "model": {
     "host": "my-macbook",
-    "name": "Qwen4-35B-A3B-oQ4e-mtp"
+    "name": "local-instruct"
   },
   "public_readiness": {
     "placeholders": ["/Users/username/", "/home/username/"],

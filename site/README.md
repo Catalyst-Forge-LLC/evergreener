@@ -10,7 +10,7 @@ pnpm dev
 pnpm build
 ```
 
-`pnpm dev` claims LocalSlip lease `evergreener-site` on port **5216**, then starts FilePress. Do not pass `--port`.
+`pnpm build` compiles `docs/*.md` into `docs/dist`, then FilePress mounts that tree at `/docs`. `pnpm dev` does the same before it starts. `pnpm dev` claims LocalSlip lease `evergreener-site` on port **5216**, then starts FilePress. Do not pass `--port`. Home and about stay in `pages/`. The guides live in `docs/`.
 
 ## Deploy
 

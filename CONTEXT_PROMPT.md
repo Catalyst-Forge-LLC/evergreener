@@ -73,7 +73,7 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 ### In Progress
 
 - Judgment calls are implemented. The Vitest suite uses a mocked model. A live local model runs Levels 2 and 3 when `--endpoint` and `--model` are set, or when ollanet discovery finds a model.
-- FilePress guides live in `site/pages/` (`/install`, `/cli`, `/checks`, `/ollanet`, `/config`, `/ci`). The site has not been shipped.
+- FilePress home and about live in `site/pages/`. Guides live in `site/docs/` and mount at `/docs` with a sidebar. Old paths such as `/cli` redirect there. The site has not been shipped.
 - Levels 1–4, passes, `known-advisories`, and the workspace advisory rollup are in the engine. `pnpm verify` covers them with fixtures and mocked HTTP.
 
 ### Not Started
@@ -86,5 +86,5 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 
 - Operator locked the brief and chose `evergreen-all`.
 - Scaffolded the CLI, the dashboard, and the demo fixture. `pnpm verify` passed and the dashboard was checked in the browser on `127.0.0.1:5215`.
-- FilePress build succeeded after the guides moved from `site/docs/` to `site/pages/`, which is the directory this FilePress version prerenders.
+- FilePress 0.1.60 prerenders `site/pages/` and mounts the generated docs shell from `site/docs/dist` at `/docs`.
 

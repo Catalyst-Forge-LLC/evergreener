@@ -6,11 +6,17 @@ It is the public sibling of [BugSweeper](https://github.com/Catalyst-Forge-LLC/b
 
 Fast mechanical checks run with zero model calls. Judgment findings come from a local model, and each one has to survive a skeptic that reads the repository and cites evidence before it counts. Outbound checks for links and package registries are off unless you pass `--network`. Evergreener never writes into the repositories under scan.
 
+The package is not on npm yet. Clone the repository:
+
 ```bash
+git clone https://github.com/Catalyst-Forge-LLC/evergreener
+cd evergreener
 pnpm install
 pnpm evergreen -- ./my-repo --level 1 --out ../runs/my-repo
 pnpm dev
 ```
+
+`pnpm evergreen --` is required so pnpm does not treat `--level` as its own flag. After a release, `npm i -g evergreener` puts `evergreen` and `evergreen-all` on your PATH. The package name and the command names differ, so the no-install form is `npx -p evergreener evergreen`, not a bare `npx evergreener`. Neither works until the package is published.
 
 `pnpm dev` claims LocalSlip lease `evergreener` on port **5215** and binds `127.0.0.1`. Open `http://127.0.0.1:5215`. With no `runs/` directory the dashboard loads `fixtures/demo-runs`.
 
@@ -64,7 +70,7 @@ The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Cata
 Evergreener is one of the local tools on the [Catalyst Forge shelf](https://catalystforge.com/tools/).
 
 - [BugSweeper](https://github.com/Catalyst-Forge-LLC/bugsweeper) asks whether code is wrong. Evergreener asks whether something is still current. They share the read-only local scan.
-- [ollanet](https://ollanet.dev/) finds models on the machines you choose. Evergreener calls it only for an optional judgment pass.
+- [ollanet](https://ollanet.dev/) finds models on the machines you choose. A bare Evergreener run is Level 2 and discovers ollanet automatically when a model is needed.
 - [FilePress](https://getfilepress.com/) turns the Markdown in `site/` into the docs site.
 - [LocalSlip](https://localslip.dev/) keeps the dashboard on port 5215 and the docs site on 5216.
 - [LocalHelm](https://localhelm.dev/) is the local board for running and shipping a project. Evergreener's publishable package is the repository root.
