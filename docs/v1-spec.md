@@ -36,6 +36,7 @@ This document is the plan plus a record of what exists. The engine is on `main` 
 - **`checks` in config narrows a run. It does not raise the level.** `checks.mechanical: false` skips mechanical checks. `checks.judgment: false` skips Stage 1, the skeptic, the second opinion, and Stage 3. A defaulted Level 2 with judgment disabled runs as Level 1, records `fallback_reason: "config checks.judgment is false"`, and exits 0. An explicit level of 2 or higher with judgment disabled keeps that level, skips the model, and exits 0. `checks.network: true` opts in like `--network`. A CLI `--network` is not turned off by `checks.network: false`.
 - **Pass status follows the rule in Run Model, not the sample JSON.** A check that needs a higher level or `--network` makes its pass `partial`. A Level 2 run with network off therefore marks `docs` partial (`dead-links`, `terminology-drift`). The sample object that marks `docs` full is illustrative.
 - **`--limit` at Level 2+ caps the model file list after ranking.** Mechanical checks still see every selected file, so a limit cannot hide an end-of-life pin.
+- **Fixture directories are out of the scan unless asked for.** Paths under `fixture/`, `fixtures/`, `__fixtures__/`, `testdata/`, or `demo-runs/` are skipped by mechanical checks and by file eligibility, including the judgment list. `--include-fixtures` or config `include_fixtures: true` puts them back. `tests/` stays in the scan. `closed-todo`, `verify-by`, and unexplained skips still ignore `tests/` and those fixture directories.
 - **`--untouched-for` filters the file set at every level,** including Level 1.
 - **`--resume` refreshes advisory rows** on a covered lockfile, because OSV data can change without the lockfile changing. Model and mechanical results stay cached when the SHA-1, level, and passes already cover the request.
 - **Level 2 advisory reachability** is an import-string search (`reachability`: `imported`, `not seen in tracked source`, or `not traced`) plus the lockfile importers. It does not build a full module graph, and it never removes a finding.
@@ -238,6 +239,7 @@ Flags below are in the engine unless a row still says Planned. `--checks` is not
 | `--min-confidence` | `0.65` | Implemented | Hide lower-confidence judgment candidates from totals. |
 | `--fail-on <severity>` | off | Implemented | Exit 4 in CI if confirmed findings meet `high`, `medium`, or `low`. It counts only what ran, so CI passes `--level 1` explicitly. It does not count advisories. `public-readiness` info findings do not meet the threshold. |
 | `--going-public` | off | Implemented | Run `public-readiness`. Also enabled by config `public_readiness: true` (or an object). Offline at Level 1. Does not turn on `--network`. |
+| `--include-fixtures` | off | Implemented | Scan fixture directories (`fixture/`, `fixtures/`, `__fixtures__/`, `testdata/`, `demo-runs/`) in mechanical checks and in the judgment file list. Also enabled by config `include_fixtures: true`. `tests/` is scanned either way. `evergreen-all` forwards the flag. |
 | `--history` | off | Implemented | With `public-readiness`, scan past revisions (`git log -p`, read-only) for absolute paths and private hostnames. A hit stays in history until that history is rewritten. |
 | `--fail-on-advisory <severity>` | off | Implemented | Exit 4 if a `known-advisories` finding meets `low`, `moderate`, `high`, or `critical`. `--fail-on` never counts advisories. Counts every current advisory at or above the severity, new or not. Needs `--network` and the `deps` pass. |
 | `--baseline <dir>` | previous run in the same runs dir | Implemented | Compare against a different previous run: a runs directory (`evergreen-all`), a run directory (`evergreen`), or an `advisories.json`. Never modifies it. |
@@ -247,7 +249,7 @@ Flags below are in the engine unless a row still says Planned. `--checks` is not
 | `--max-tokens <N>` | `2048` | Implemented | Completion cap per model call. Missing from earlier drafts of this table. |
 | `--dry-run` | off | Implemented | Print eligible files, pass counts, byte totals, the judgment file list, and `estimated_model_calls` as JSON. It does not resolve a model and does not fall back. |
 
-`evergreen models` prints the discovered servers and models as JSON and exits 1 when none are available. `evergreen-all` takes `--workspace <dir>` (required), `--runs <dir>` (default `./runs`), `--resume`, `--plan` (print per-repo file and byte counts, then stop), and passes any other flag through to `evergreen`. It also takes `--baseline` and writes the advisory rollup (see Known advisories). `--going-public` and `--history` pass through to each repo.
+`evergreen models` prints the discovered servers and models as JSON and exits 1 when none are available. `evergreen-all` takes `--workspace <dir>` (required), `--runs <dir>` (default `./runs`), `--resume`, `--plan` (print per-repo file and byte counts, then stop), and passes any other flag through to `evergreen`. It also takes `--baseline` and writes the advisory rollup (see Known advisories). `--going-public`, `--history`, and `--include-fixtures` pass through to each repo.
 
 The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed beside BugSweeper. It passes `--level` and `--pass` through, and follows the same default and fallback rules as `evergreen` (a bare run is Level 2, falling back to Level 1 without a model). Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` and `--fail-on-advisory`. `2` also covers an unknown level or pass, or an `--only-check` id that cannot run under the chosen level and pass. Exit `0` is also the result of a defaulted-level fallback to Level 1; an explicit level with no model is exit `1`.
 
@@ -263,11 +265,11 @@ The Level column is how the engine selects the check: it runs when the run level
 | --- | --- | --- | --- | --- |
 | `eol-runtime-ci` | Mechanical | `runtime` | 1 | EOL Node in `engines.node` (plain version pins, not ranges) and workflow `node-version`; `actions/checkout` and `actions/setup-node` below v4; the `ubuntu-20.04` runner. Node only; the EOL table is hardcoded and stops at Node 22. |
 | `env-example-drift` | Mechanical | `runtime` | 1 | Keys in `.env.example` no longer read in code, or env vars read in code but undocumented. |
-| `closed-todo` | Mechanical | `code` (by file) | 1 | `TODO` or `FIXME` comments with a passed date or a backticked path that is no longer tracked. A filename such as `TODO.md` is not a comment. `tests/` and `fixtures/` are skipped. |
+| `closed-todo` | Mechanical | `code` (by file) | 1 | `TODO` or `FIXME` comments with a passed date or a backticked path that is no longer tracked. A filename such as `TODO.md` is not a comment. `tests/` and fixture directories are skipped. |
 | `stale-media` | Mechanical | `media` | 1 | README Markdown images last committed 180 or more days before the newest code. |
 | `inactive-codeowners` | Mechanical | `governance` | 1 | `CODEOWNERS` paths that are missing or untouched for a year. Handles are not checked. |
-| `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason outside `tests/` and `fixtures/`, and past dates in fixture files. |
-| `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. `tests/` and `fixtures/` are skipped. |
+| `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason outside `tests/` and fixture directories. Past dates in fixture files are checked when `--include-fixtures` or `include_fixtures` includes those directories. |
+| `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. `tests/` and fixture directories are skipped. |
 | `xfacts-label-drift` | Mechanical | `docs` | 1 | `APP_FACTS.md` frontmatter versus the root manifest and workspace packages (not a nested `site/` or `docs/` package), LICENSE, and `generated.date`. A missing file is an info finding only when `xfacts.expect` includes `appfacts`. Does not recompute `inputs_fingerprint`. |
 | `featurefacts-drift` | Mechanical | `docs` | 1 | `FEATURE_FACTS.md` versus `.featurefacts/manifest.json` (projection fingerprint and artifact sha256) and listed commands, bins, and routes. |
 | `xfacts-prose` | Judgment | `docs` | 2 | Optional. On `APP_FACTS.md` only, whether the prose still matches the README and the repo-facts block. |
@@ -300,7 +302,7 @@ The judgment checks are implemented. Levels 2 and 3 have been run against a loca
 | `outdated-approach` | Judgment | `code` | 4 | Cross-file: hand-rolled code the runtime or framework now ships, legacy framework patterns mixed into a newer codebase, workarounds for upstream bugs that were fixed. Complements `code-fossil`, which stays single-file. |
 | `aging-data-model` | Judgment | `data` | 3 (per schema file), 4 (cross-file) | Schemas, migrations, models, and serialization formats that predate the current ORM, framework, or runtime conventions. |
 | Repo-facts block | Infrastructure | all | 2+ | Manifest and runtime versions sent with every Stage 1 call. |
-| File-selection triage | Infrastructure | all | 2 (priority ranking), 3 (eligibility filters) | Skip binaries, generated and oversized files. Lockfiles are skipped for the model passes (Stage 1 to 3) but always read by the `deps` pass; they are never sent to a model. Rank manifests, CI, agent files, schemas, and migrations first. `--limit` takes the top N, not the first N by path. |
+| File-selection triage | Infrastructure | all | 2 (priority ranking), 3 (eligibility filters) | Skip binaries, generated and oversized files, and fixture directories unless `--include-fixtures` or `include_fixtures` is set. Lockfiles are skipped for the model passes (Stage 1 to 3) but always read by the `deps` pass; they are never sent to a model. Rank manifests, CI, agent files, schemas, and migrations first. `--limit` takes the top N, not the first N by path. |
 | `--untouched-for <N>d` | Infrastructure | all | 2+ | Select files nobody has changed in N days. |
 | `deps` and `data` passes | Infrastructure | n/a | all | New surfaces in `summary.json`, the heatmap, and the findings filters. |
 | `--level`, `--pass`, run record | Infrastructure | n/a | all | The run model itself. |
@@ -467,7 +469,7 @@ Stage 1 receives today's date, declared runtimes, direct dependency versions, an
 
 ## Configuration & Run Outputs
 
-Optional read-only repo config (`evergreener.config.json`). `level` and `passes` set defaults; the CLI flags win. `checks` can only narrow the run (see Status, "Choices"). `surfaces` keys are the pass names. A legacy `agentContext` key is read as `agents`. A legacy `ci` key is read as `runtime`, except CODEOWNERS paths (governance) and manifests (deps).
+Optional read-only repo config (`evergreener.config.json`). `level` and `passes` set defaults; the CLI flags win. `include_fixtures: true` scans fixture directories, the same opt-in as `--include-fixtures`. `checks` can only narrow the run (see Status, "Choices"). `surfaces` keys are the pass names. A legacy `agentContext` key is read as `agents`. A legacy `ci` key is read as `runtime`, except CODEOWNERS paths (governance) and manifests (deps).
 
 ```json
 {
@@ -478,6 +480,7 @@ Optional read-only repo config (`evergreener.config.json`). `level` and `passes`
     "judgment": true,
     "network": false
   },
+  "include_fixtures": false,
   "ignore": [
     "docs/archive/**",
     "CHANGELOG.md"

@@ -1,6 +1,7 @@
 // Deterministic checks. No network unless the caller passes fetchImpl.
 
 import { isAgentPath, passFor } from "./classify.mjs";
+import { isFixturePath } from "./repo-tools.mjs";
 
 export const EOL_TABLES = {
   node: [
@@ -227,7 +228,7 @@ const PM_BUILTINS = new Set([
 
 function isSamplePath(rel) {
   const parts = String(rel || "").replace(/\\/g, "/").split("/");
-  return parts.some((part) => part === "tests" || part === "fixtures" || part === "demo-runs" || part === "__fixtures__" || part === "testdata");
+  return parts.some((part) => part === "tests") || isFixturePath(rel);
 }
 
 function isAgentDoc(rel) {
@@ -371,9 +372,11 @@ function scriptNames(span) {
  *   passes?: Set<string> | null,
  *   eolTables?: object | null,
  *   isIgnored?: ((rel: string) => boolean) | null,
+ *   includeFixtures?: boolean,
  * }} opts
  */
-export function runMechanical({ files, now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [], passes = null, eolTables = null, isIgnored = null }) {
+export function runMechanical({ files: inputFiles = [], now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [], passes = null, eolTables = null, isIgnored = null, includeFixtures = false }) {
+  const files = includeFixtures ? inputFiles : inputFiles.filter((file) => !isFixturePath(file.path));
   const want = only instanceof Set ? only : only ? new Set(only) : null;
   const enabled = (id) => !want || want.has(id);
   const pinnedSet = new Set(pinned);
@@ -637,7 +640,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
           }));
         });
       }
-      if (!/fixture|testdata|__fixtures__/i.test(file.path)) continue;
+      if (!isFixturePath(file.path)) continue;
       lines.forEach((line, index) => {
         const dated = line.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
         if (!dated || dated[1] >= day) return;

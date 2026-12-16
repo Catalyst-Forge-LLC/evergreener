@@ -41,6 +41,7 @@ import {
   gitLog,
   ignoreChecker,
   isInside,
+  isFixturePath,
   isSecretPath,
   listTracked,
   listUntrackedLockfiles,
@@ -59,7 +60,7 @@ const FENCE = "```";
 function usage(message) {
   if (message) console.error("error: " + message);
   console.error(
-    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--going-public] [--history] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--tool-rounds <N>] [--dry-run]",
+    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--going-public] [--history] [--include-fixtures] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--tool-rounds <N>] [--dry-run]",
   );
   process.exit(2);
 }
@@ -76,6 +77,7 @@ function parseArgs(argv) {
     network: false,
     goingPublic: false,
     history: false,
+    includeFixtures: false,
     since: null,
     untouchedFor: null,
     out: null,
@@ -111,6 +113,7 @@ function parseArgs(argv) {
       case "--network": opts.network = true; break;
       case "--going-public": opts.goingPublic = true; break;
       case "--history": opts.history = true; break;
+      case "--include-fixtures": opts.includeFixtures = true; break;
       case "--since": opts.since = next(); break;
       case "--untouched-for": opts.untouchedFor = next(); break;
       case "--out": opts.out = next(); break;
@@ -878,6 +881,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   const ignore = Array.isArray(config.ignore) ? config.ignore : [];
   const pinned = new Set((config.pinned ?? []).map((item) => item?.path).filter(Boolean));
+  const includeFixtures = opts.includeFixtures || config.include_fixtures === true;
   let tracked = listTracked(repo).filter((rel) => !isSecretPath(rel) && !ignore.some((pattern) => matchGlob(rel, pattern)));
   if (opts.since) {
     try {
@@ -897,6 +901,7 @@ export async function main(argv = process.argv.slice(2)) {
       process.exit(2);
     }
   }
+  if (!includeFixtures) tracked = tracked.filter((rel) => !isFixturePath(rel));
   const files = [];
   for (const rel of tracked) {
     try {
@@ -918,7 +923,7 @@ export async function main(argv = process.argv.slice(2)) {
     });
   }
   const limited = requested === 1 && Number.isFinite(opts.limit) ? selected.slice(0, opts.limit) : selected;
-  const judgmentFiles = selectForModel(limited, requested, opts.limit);
+  const judgmentFiles = selectForModel(limited, requested, opts.limit, { includeFixtures });
 
   if (opts.dryRun) {
     const passCounts = Object.fromEntries(PASSES.map((pass) => [pass, 0]));
@@ -933,6 +938,7 @@ export async function main(argv = process.argv.slice(2)) {
       level_name: LEVEL_NAMES[requested],
       level_source: levelSource,
       passes,
+      include_fixtures: includeFixtures,
       eligible: limited.map((file) => ({ path: file.path, surface: file.pass, bytes: file.bytes })),
       judgment: judgmentFiles.map((file) => ({ path: file.path, surface: file.pass, bytes: file.bytes })),
       surfaces: passCounts,
@@ -1003,7 +1009,7 @@ export async function main(argv = process.argv.slice(2)) {
   let eolTables = null;
   if (opts.network && enabled.has("eol-runtime-ci")) eolTables = await refreshEolTables(globalThis.fetch);
   const mechanical = enabled.has("eol-runtime-ci") || [...enabled].some((id) => checkById(id)?.lane === "mechanical")
-    ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables, isIgnored: ignoreChecker(repo) })
+    ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables, isIgnored: ignoreChecker(repo), includeFixtures })
     : [];
   const depOffline = runDepChecks({ files: limited, enabled });
   const xfacts = runXFacts({ files: limited, dates, now, enabled, config, pinned: [...pinned] });
@@ -1012,7 +1018,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   let advisories = emptyAdvisories(passes.includes("deps") ? (opts.network ? "OSV unreachable" : "--network not passed") : "pass deps not requested");
   if (enabled.has("known-advisories")) {
-    const untracked = listUntrackedLockfiles(repo).filter((item) => !ignore.some((pattern) => matchGlob(item.path, pattern)));
+    const untracked = listUntrackedLockfiles(repo).filter((item) => (includeFixtures || !isFixturePath(item.path)) && !ignore.some((pattern) => matchGlob(item.path, pattern)));
     advisories = await scanAdvisories({
       files: limited,
       manifests: limited,

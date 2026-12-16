@@ -182,4 +182,107 @@ describe("evergreen cli", () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(/needs level 3/);
   });
+
+  it("documents --include-fixtures", () => {
+    const evergreen = spawnSync(process.execPath, [path.resolve("engine/evergreen.mjs"), "--help"], { encoding: "utf8" });
+    const all = spawnSync(process.execPath, [path.resolve("engine/evergreen-all.mjs"), "--help"], { encoding: "utf8" });
+    expect(evergreen.status).toBe(2);
+    expect(all.status).toBe(2);
+    expect(evergreen.stderr).toContain("--include-fixtures");
+    expect(all.stderr).toContain("--include-fixtures");
+  });
+
+  it("skips fixture directories in the scan until --include-fixtures or config include_fixtures", () => {
+    const { parent, repo } = gitRepo();
+    const write = (rel: string, text: string) => {
+      const abs = path.join(repo, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, text);
+      const added = spawnSync("git", ["add", "--", rel], { cwd: repo, encoding: "utf8" });
+      expect(added.status, added.stderr).toBe(0);
+    };
+    write("README.md", "Price <!-- evergreen: verify-by 2020-01 -->\n");
+    write("src/live.test.ts", "it.skip('later', () => {});\n");
+    write("tests/stale.test.ts", "it.skip('old', () => {});\n");
+    write("fixtures/dates.json", '{ "launch": "2020-06-01" }\n');
+    write("fixtures/sample-src/grove/README.md", "Pricing <!-- evergreen: verify-by 2020-01 -->\n");
+    write("__fixtures__/note.md", "Noted on 2020-03-01.\n");
+    write("testdata/sample.json", '{ "when": "2019-05-01" }\n');
+    write("tests/fixtures/old.json", '{ "when": "2016-01-01" }\n');
+
+    const evergreen = path.resolve("engine/evergreen.mjs");
+    const dry = (extra: string[] = []) => {
+      const out = execFileSync(process.execPath, [evergreen, repo, ...extra, "--dry-run"], { encoding: "utf8" });
+      return JSON.parse(out.trim().split("\n").pop() ?? "{}") as {
+        include_fixtures: boolean;
+        eligible: { path: string }[];
+        judgment: { path: string }[];
+      };
+    };
+    const paths = (rows: { path: string }[]) => rows.map((item) => item.path);
+
+    const level2 = dry(["--level", "2"]);
+    expect(level2.include_fixtures).toBe(false);
+    expect(paths(level2.eligible)).toEqual(expect.arrayContaining(["package.json", "src/app.ts", "src/live.test.ts", "tests/stale.test.ts", "README.md"]));
+    for (const rel of ["fixtures/dates.json", "fixtures/sample-src/grove/README.md", "__fixtures__/note.md", "testdata/sample.json", "tests/fixtures/old.json"]) {
+      expect(paths(level2.eligible)).not.toContain(rel);
+      expect(paths(level2.judgment)).not.toContain(rel);
+    }
+    expect(paths(level2.judgment)).toContain("README.md");
+    expect(paths(level2.judgment)).not.toContain("tests/stale.test.ts");
+
+    const level3 = dry(["--level", "3"]);
+    expect(paths(level3.judgment)).toEqual(expect.arrayContaining(["src/app.ts", "tests/stale.test.ts", "src/live.test.ts"]));
+    expect(paths(level3.judgment)).not.toContain("testdata/sample.json");
+    expect(paths(level3.judgment)).not.toContain("__fixtures__/note.md");
+
+    const flagged = dry(["--level", "2", "--include-fixtures"]);
+    expect(flagged.include_fixtures).toBe(true);
+    expect(paths(flagged.eligible)).toEqual(expect.arrayContaining([
+      "fixtures/dates.json",
+      "fixtures/sample-src/grove/README.md",
+      "__fixtures__/note.md",
+      "testdata/sample.json",
+      "tests/fixtures/old.json",
+      "tests/stale.test.ts",
+    ]));
+    expect(paths(flagged.judgment)).toContain("fixtures/sample-src/grove/README.md");
+    expect(paths(flagged.judgment)).toContain("__fixtures__/note.md");
+
+    const runs = path.join(parent, "runs");
+    const readFindings = (name: string) => {
+      const dir = path.join(runs, name, "files");
+      const found: { check: string; file: string }[] = [];
+      for (const entry of fs.readdirSync(dir)) {
+        const record = JSON.parse(fs.readFileSync(path.join(dir, entry), "utf8")) as { findings?: { check: string; file: string }[] };
+        found.push(...(record.findings ?? []));
+      }
+      return found;
+    };
+    execFileSync(process.execPath, [evergreen, repo, "--level", "1", "--out", path.join(runs, "plain")], { encoding: "utf8" });
+    const plain = readFindings("plain");
+    expect(plain.some((item) => item.file.startsWith("fixtures/") || item.file.startsWith("__fixtures__/") || item.file.startsWith("testdata/") || item.file.includes("/fixtures/"))).toBe(false);
+    expect(plain.find((item) => item.file === "README.md" && item.check === "verify-by")).toBeTruthy();
+    expect(plain.find((item) => item.file === "src/live.test.ts" && item.check === "past-test-dates")).toBeTruthy();
+    expect(plain.find((item) => item.file === "tests/stale.test.ts")).toBeUndefined();
+
+    execFileSync(process.execPath, [evergreen, repo, "--level", "1", "--include-fixtures", "--out", path.join(runs, "with-fixtures")], { encoding: "utf8" });
+    const withFixtures = readFindings("with-fixtures");
+    expect(withFixtures.find((item) => item.file === "fixtures/dates.json" && item.check === "past-test-dates")).toBeTruthy();
+    expect(withFixtures.find((item) => item.file === "fixtures/sample-src/grove/README.md")).toBeUndefined();
+    expect(withFixtures.find((item) => item.file === "tests/stale.test.ts")).toBeUndefined();
+    expect(withFixtures.find((item) => item.file === "src/live.test.ts" && item.check === "past-test-dates")).toBeTruthy();
+
+    const plan = execFileSync(process.execPath, [path.resolve("engine/evergreen-all.mjs"), "--workspace", parent, "--plan", "--runs", path.join(parent, "plans")], { encoding: "utf8" });
+    const planned = execFileSync(process.execPath, [path.resolve("engine/evergreen-all.mjs"), "--workspace", parent, "--plan", "--include-fixtures", "--runs", path.join(parent, "plans-on")], { encoding: "utf8" });
+    const count = (text: string) => Number(text.match(/(\d+) files/)?.[1]);
+    expect(count(planned)).toBe(count(plan) + 5);
+
+    write("evergreener.config.json", '{ "include_fixtures": true }\n');
+    const configured = dry(["--level", "3"]);
+    expect(configured.include_fixtures).toBe(true);
+    expect(paths(configured.eligible)).toContain("fixtures/sample-src/grove/README.md");
+    expect(paths(configured.judgment)).toContain("testdata/sample.json");
+    expect(paths(configured.judgment)).toContain("tests/stale.test.ts");
+  });
 });

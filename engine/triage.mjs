@@ -2,6 +2,7 @@
 // Level 2 keeps the ranked high-staleness set. Level 3+ keeps every eligible file.
 
 import { isAgentPath, isDataPath, isDocsPath, isGovernancePath, isLockfile, isManifest, isRuntimePath } from "./classify.mjs";
+import { isFixturePath } from "./repo-tools.mjs";
 
 const MODEL_SKIP_EXT = new Set([
   "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "mp4", "webm", "mov", "mp3", "wav",
@@ -26,8 +27,9 @@ export function isBinaryFile(file) {
   return false;
 }
 
-export function modelEligible(file) {
+export function modelEligible(file, { includeFixtures = false } = {}) {
   if (!file?.path) return false;
+  if (!includeFixtures && isFixturePath(file.path)) return false;
   if (file.path.split("/").includes("node_modules")) return false;
   if (isLockfile(file.path)) return false;
   if (isGeneratedPath(file.path)) return false;
@@ -50,9 +52,9 @@ export function level2Rank(file) {
   return null;
 }
 
-export function selectForModel(files, level, limit = Infinity) {
+export function selectForModel(files, level, limit = Infinity, { includeFixtures = false } = {}) {
   if (level < 2) return [];
-  const eligible = files.filter((file) => modelEligible(file));
+  const eligible = files.filter((file) => modelEligible(file, { includeFixtures }));
   const ranked = level === 2 ? eligible.filter((file) => level2Rank(file) != null) : eligible.slice();
   ranked.sort((a, b) => (level2Rank(a) ?? 50) - (level2Rank(b) ?? 50) || a.path.localeCompare(b.path));
   const cap = Number.isFinite(limit) ? limit : ranked.length;
