@@ -32,6 +32,20 @@ export function isVendoredPath(rel) {
   return String(rel || "").split("/").some((part) => VENDORED_DIRS.has(part));
 }
 
+/**
+ * Fixture trees the scan skips unless `--include-fixtures` or config `include_fixtures` is set.
+ * Segment match, after `\` is normalized, so `tests/fixtures/a.json` is a fixture and `tests/a.test.ts` is not.
+ * `tests/` itself stays in the scan. Names follow the sample-path and past-date classifiers.
+ */
+const FIXTURE_DIRS = new Set(["fixture", "fixtures", "__fixtures__", "testdata", "demo-runs"]);
+
+export function isFixturePath(rel) {
+  return String(rel || "")
+    .replace(/\\/g, "/")
+    .split("/")
+    .some((part) => FIXTURE_DIRS.has(part));
+}
+
 /** True when git itself ignores this path. Cached per repo. */
 export function ignoreChecker(repo) {
   const cache = new Map();

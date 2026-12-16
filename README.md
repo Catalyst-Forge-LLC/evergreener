@@ -33,11 +33,11 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 | `eol-runtime-ci` | 1 | runtime | Implemented. Node ranges, Python, Go, Ruby, PHP, Docker `FROM`, `.tool-versions`, workflow pins, `checkout` and `setup-node` below v4, `ubuntu-20.04`. Optional endoflife.date refresh with `--network` |
 | `env-example-drift` | 1 | runtime | Implemented |
 | `legacy-tool-config` | 1 | runtime | Implemented. `.travis.yml`, `tslint.json`, `.eslintrc*`, AppVeyor, JSHint |
-| `closed-todo` | 1 | by file | Implemented. Passed dates and missing paths. Skips `tests/` and `fixtures/`. A `TODO.md` filename is not a comment |
-| `past-test-dates` | 1 | code | Implemented. Skips with no reason outside `tests/` and `fixtures/`, past fixture dates |
+| `closed-todo` | 1 | by file | Implemented. Passed dates and missing paths. Skips `tests/` and fixture directories. A `TODO.md` filename is not a comment |
+| `past-test-dates` | 1 | code | Implemented. Skips with no reason outside `tests/` and fixture directories. Past dates in those directories are checked when `--include-fixtures` is set |
 | `stale-media` | 1 | media | Implemented. README Markdown images only |
 | `inactive-codeowners` | 1 | governance | Implemented. Paths only |
-| `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->`. Skips `tests/` and `fixtures/` |
+| `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->`. Skips `tests/` and fixture directories |
 | `xfacts-label-drift` | 1 | docs | Implemented. `APP_FACTS.md` versus the root manifest and workspace packages, not a nested `site/` or `docs/` package. License and `generated.date` too. Missing file is info, and only when `xfacts.expect` includes `appfacts` |
 | `featurefacts-drift` | 1 | docs | Implemented. Manifest fingerprint and sha256, plus listed bins, commands, and routes |
 | `xfacts-prose` | 2 | docs | Implemented. Optional judgment of `APP_FACTS.md` prose. Tests use a mocked model |
@@ -55,7 +55,7 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 | `aging-data-model` | 3, 4 | data | Implemented. Per file at Level 3, cross-file at Level 4 |
 | `outdated-approach` | 4 | code | Implemented. Cross-file |
 
-Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, and lockfiles. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
+Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, lockfiles, and fixture directories. `--include-fixtures`, or `"include_fixtures": true` in `evergreener.config.json`, puts `fixture/`, `fixtures/`, `__fixtures__/`, `testdata/`, and `demo-runs/` back into the mechanical checks and the judgment file list. `tests/` stays in the scan either way. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
 The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
 
