@@ -19,17 +19,31 @@ Architecture, CLI, check catalog, `ollanet` integration, and repo layout for [ev
 This document is the plan plus a record of what exists. As of 2026-12-14 the project is scaffolded, not shipped.
 
 **Built (in the repo, local only):**
-- The engine: `evergreen` and `evergreen-all`, the seven mechanical checks, the two opt-in network checks, the jailed repo tools, and the optional ollanet bridge.
-- Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`) and the read-only SvelteKit dashboard with demo fixtures.
-- A Vitest suite and the FilePress docs in `site/pages/` (home, install, cli, checks, ollanet, config, ci). The site has built locally and has not been shipped.
+- The engine: `evergreen` and `evergreen-all`, mechanical checks, opt-in network checks, `known-advisories` (OSV, lockfiles, cache, workspace rollup), the jailed repo tools, and the optional ollanet bridge.
+- The run model: `--level` 1–4, `--pass`, the run record (`level`, `level_requested`, `level_source`, `fallback_reason`, `passes`, null scores for unexamined passes). `--checks` is removed. The default is Level 2, with the specified fallback to Level 1 when no model is found.
+- Repo-facts, file triage, `--untouched-for`, Level 3 second opinion, and Level 4 `outdated-approach` / `aging-data-model`. Tests use mocked HTTP and a mocked model. They do not call live OSV or a live model.
+- xFacts label checks, offline at Level 1: `xfacts-label-drift` and `featurefacts-drift`. Level 2 may also judge `APP_FACTS.md` prose (`xfacts-prose`). A missing `APP_FACTS.md` is reported only when `xfacts.expect` includes `appfacts`, and that finding is severity `info` (it does not change the freshness score).
+- Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`, workspace `advisories.json`) and the read-only SvelteKit dashboard (pass heatmap, including "not examined", plus an advisories column).
+- A Vitest suite and the FilePress docs in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
 
 **Not built or not verified:**
-- **The judgment path has never run against a real local model.** The seven judgment checks are implemented and unproven (`TODO.md`).
-- **Levels, passes, the run record, the repo-facts block, file triage, the `deps` and `data` passes, Level 4, `known-advisories`, and the other new checks** are specified here and not in the engine. See Run Model and the Planned table.
-- **No GitHub repository yet.** The planned host is `Catalyst-Forge-LLC/evergreener`. Nothing is pushed.
-- **Not published to npm.** The package is `0.1.0` and unpublished.
+- **The judgment path has not been run against a real local model.** Stage 1, the skeptic, the second opinion, and Level 4 are covered by a mocked endpoint (`TODO.md`).
+- **GitHub repository exists** at `Catalyst-Forge-LLC/evergreener`. This engine work is on a branch and is not merged to `main`.
+- **Not published to npm.** The package is unpublished.
 - **The evergreener.dev Cloudflare setup is unconfirmed.** The account, the domain registration, and the Pages project `evergreener` are not created. Do not run `pnpm ship` yet.
 - **LocalHelm enrollment** waits for a release.
+
+**Choices where the engine and an example in this spec differ:**
+- **`checks` in config narrows a run. It does not raise the level.** `checks.mechanical: false` skips mechanical checks. `checks.judgment: false` skips Stage 1, the skeptic, the second opinion, and Stage 3. A defaulted Level 2 with judgment disabled runs as Level 1, records `fallback_reason: "config checks.judgment is false"`, and exits 0. An explicit level of 2 or higher with judgment disabled keeps that level, skips the model, and exits 0. `checks.network: true` opts in like `--network`. A CLI `--network` is not turned off by `checks.network: false`.
+- **Pass status follows the rule in Run Model, not the sample JSON.** A check that needs a higher level or `--network` makes its pass `partial`. A Level 2 run with network off therefore marks `docs` partial (`dead-links`, `terminology-drift`). The sample object that marks `docs` full is illustrative.
+- **`--limit` at Level 2+ caps the model file list after ranking.** Mechanical checks still see every selected file, so a limit cannot hide an end-of-life pin.
+- **`--untouched-for` filters the file set at every level,** including Level 1.
+- **`--resume` refreshes advisory rows** on a covered lockfile, because OSV data can change without the lockfile changing. Model and mechanical results stay cached when the SHA-1, level, and passes already cover the request.
+- **Level 2 advisory reachability** is an import-string search (`reachability`: `imported`, `not seen in tracked source`, or `not traced`) plus the lockfile importers. It does not build a full module graph, and it never removes a finding.
+- **`outdated-deps`** covers npm, PyPI, and crates.io. A package is outdated when it is at least one major behind, or the latest npm publish is 18 months old or older.
+- **`archived-deps`** drops the 15-package cap, reads PyPI inactive classifiers, and asks GitHub whether the repository is archived. A GitHub 403 or 429 stops further archive lookups for that run.
+- Yarn direct dependencies are tagged from `package.json`; other Yarn packages are `unknown`. `go.sum` entries are `runtime`. `Gemfile.lock` entries are `unknown`.
+- Tests may set `EVERGREEN_OSV_BASE` (and `EVERGREEN_EOL_BASE`) so CI never calls the public APIs. Those variables are not user flags.
 
 **Operating details:**
 - **Ports:** the dashboard binds `127.0.0.1:5215` (LocalSlip lease `evergreener`, with `5215` as the fallback and `strictPort`). The docs site uses lease `evergreener-site` on `5216`. BugSweeper keeps `5213` and `5214`.
@@ -51,7 +65,7 @@ Stages are cumulative across levels (see Run Model below). Discovery and the mec
 
 Both `evergreen` and `bugsweep` share the same jailed `RepoTools` boundary: only git-tracked files inside the resolved repository root can be read, secret-like files (`.env*`, keys, `.npmrc`, `.netrc`) are refused, and `--out` must sit outside the scanned repo.
 
-**Status today:** the engine has no levels or passes and still accepts the old `--checks mechanical|judgment|all` flag, which is removed outright (no alias) when `--level` lands. Its default runs the mechanical pass, then Stage 1 and Stage 2 (with the second opinion) on every tracked file, roughly Level 3 without the repo-facts block; `--checks mechanical` is roughly Level 1. Stage 3 does not exist.
+**Status today:** `--level` and `--pass` are in the engine. `--checks` is rejected. A bare run is Level 2 and falls back to Level 1 when no model is found. Level 4 runs after the Level 3 file pass, in the same `--out`, when that level is requested.
 
 ## Run Model: Levels and Passes
 
@@ -161,7 +175,7 @@ Every run writes what it did and, as important, what it did not do. Proposed `su
 
 ### Sequencing
 
-All four steps are v1. Each is planned and not yet in the engine.
+All four steps are in the engine. The notes under Status record the places where an example in this file and the implementation differ.
 
 1. `--level`, `--pass`, the run record, and `null` scores for unexamined passes. No new checks. Level 1 and a Level 3 equivalent already exist.
 2. Repo-facts block, file-selection triage, `--untouched-for`, and Level 2.
@@ -205,12 +219,12 @@ evergreen-all --workspace ./projects --level 3 --resume
 evergreen . --level 1 --fail-on high --out "$RUNNER_TEMP/evergreen"
 ```
 
-Flags marked *planned* are specified here and not built. The engine accepts no `--level` or `--pass` yet (see Status today under Pipeline Architecture).
+Flags below are in the engine unless a row still says Planned. `--checks` is not accepted.
 
 | Flag | Default | Status | Behavior |
 | --- | --- | --- | --- |
-| `--level <1-4\|name>` | `2` | Planned | Depth and cost. Cumulative. A defaulted level falls back to 1 when no model is found; an explicit level does not. See Run Model. |
-| `--pass <a,b,...>` | all | Planned | Restrict the run to named passes: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`. Unknown names exit 2. |
+| `--level <1-4\|name>` | `2` | Implemented | Depth and cost. Cumulative. A defaulted level falls back to 1 when no model is found; an explicit level does not. See Run Model. |
+| `--pass <a,b,...>` | all | Implemented | Restrict the run to named passes: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`. Unknown names exit 2. |
 | `--only-check <id>` | all enabled | Implemented | Repeatable. Stays. It intersects with level and pass. An id that cannot run at the chosen level or pass is exit 2 with the level it needs, never a silent no-op. |
 | `--network` | off | Implemented | Opt-in outbound link and npm registry checks (planned: OSV advisory queries and an EOL-data refresh). Independent of `--level`. A deeper level never turns it on. |
 | `--endpoint <url>` | via `ollanet` | Implemented | Direct OpenAI-compatible `/v1` base URL; overrides discovery. Used at Level 2+. |
@@ -218,31 +232,31 @@ Flags marked *planned* are specified here and not built. The engine accepts no `
 | `--model <name>` | via `ollanet` | Implemented | Model for Stage 1, Stage 2, and Stage 3. |
 | `--verify / --no-verify` | on | Implemented | Toggle the skeptic. Applies at Level 2+. `--no-verify` lists findings as unverified and does not count them. |
 | `--no-double-check` | off | Implemented | Skip the second opinion. Applies at Level 3+. |
-| `--double-check` | off | Planned | Turn the second opinion on at Level 2. |
+| `--double-check` | off | Implemented | Turn the second opinion on at Level 2. Level 3 and 4 run it unless `--no-double-check` is set. |
 | `--since <ref\|date>` | full repo | Implemented | Limit scanning to files touched since a git ref or date. |
-| `--untouched-for <N>d` | off | Planned | The opposite selector: only files with no commit in N days. Stale things are usually the files nobody changed, so this is the useful one for a freshness scan. |
+| `--untouched-for <N>d` | off | Implemented | The opposite selector: only files with no commit in N days. It filters every level. A file with no commit date counts as untouched. |
 | `--out <dir>` | `./runs/<repo>` | Implemented | Output directory; refused if inside the scanned repo. |
-| `--resume` | off | Implemented | Skip files whose stored result is `ok` with a matching SHA-1. Planned: the stored level and passes must also cover the request. |
+| `--resume` | off | Implemented | Skip files whose stored result is `ok`, whose SHA-1 matches, and whose stored level and passes cover the request. A Level 1 result does not satisfy Level 2. Advisory rows on a skipped lockfile are still refreshed. |
 | `--limit <N>` | none | Implemented | Cap files processed. Planned: at Level 2+ the cap applies after priority ranking, not path order. |
 | `--min-confidence` | `0.65` | Implemented | Hide lower-confidence judgment candidates from totals. |
 | `--fail-on <severity>` | off | Implemented | Exit 4 in CI if confirmed findings meet `high`, `medium`, or `low`. It counts only what ran, so CI passes `--level 1` explicitly. |
-| `--fail-on-advisory <severity>` | off | Planned | Exit 4 if a `known-advisories` finding meets `low`, `moderate`, `high`, or `critical`. `--fail-on` never counts advisories. Counts every current advisory at or above the severity, new or not. Needs `--network`. |
-| `--baseline <dir>` | previous run in the same runs dir | Planned | Compare against a different previous run: a runs directory (`evergreen-all`), a run directory (`evergreen`), or an `advisories.json`. Never modifies it. |
-| `--no-cache` | off | Planned | Neither read nor write the OSV cache. |
-| `--cache-ttl <duration>` | `24h` | Planned | How old an OSV cache entry may be (`6h`, `24h`, `7d`) before it is refetched. |
+| `--fail-on-advisory <severity>` | off | Implemented | Exit 4 if a `known-advisories` finding meets `low`, `moderate`, `high`, or `critical`. `--fail-on` never counts advisories. Counts every current advisory at or above the severity, new or not. Needs `--network` and the `deps` pass. |
+| `--baseline <dir>` | previous run in the same runs dir | Implemented | Compare against a different previous run: a runs directory (`evergreen-all`), a run directory (`evergreen`), or an `advisories.json`. Never modifies it. |
+| `--no-cache` | off | Implemented | Neither read nor write the OSV cache. |
+| `--cache-ttl <duration>` | `24h` | Implemented | How old an OSV cache entry may be (`6h`, `24h`, `7d`) before it is refetched. |
 | `--timeout <ms>` | `120000` | Implemented | Per-request timeout for model calls. Missing from earlier drafts of this table. |
 | `--max-tokens <N>` | `2048` | Implemented | Completion cap per model call. Missing from earlier drafts of this table. |
-| `--dry-run` | off | Implemented | Print eligible files, surfaces, and byte totals as JSON. Planned: also print the per-level plan (files, bytes, estimated model calls). |
+| `--dry-run` | off | Implemented | Print eligible files, pass counts, byte totals, the judgment file list, and `estimated_model_calls` as JSON. It does not resolve a model and does not fall back. |
 
 `evergreen models` prints the discovered servers and models as JSON and exits 1 when none are available. `evergreen-all` takes `--workspace <dir>` (required), `--runs <dir>` (default `./runs`), `--resume`, `--plan` (print per-repo file and byte counts, then stop), and passes any other flag through to `evergreen`. Planned: it also takes `--baseline`, and writes the advisory rollup (see Known advisories).
 
-The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed beside BugSweeper. It passes `--level` and `--pass` through, and follows the same default and fallback rules as `evergreen` (a bare run is Level 2, falling back to Level 1 without a model). Today its default is the old `--checks mechanical`. Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` CI threshold breaches. `2` also covers an unknown level or pass, or an `--only-check` id that cannot run under the chosen level and pass. Exit `0` is also the result of a defaulted-level fallback to Level 1; an explicit level with no model is exit `1`.
+The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed beside BugSweeper. It passes `--level` and `--pass` through, and follows the same default and fallback rules as `evergreen` (a bare run is Level 2, falling back to Level 1 without a model). Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` and `--fail-on-advisory`. `2` also covers an unknown level or pass, or an `--only-check` id that cannot run under the chosen level and pass. Exit `0` is also the result of a defaulted-level fallback to Level 1; an explicit level with no model is exit `1`.
 
 ## v1 Check Catalog
 
 Each check has one owning pass and a level. A check runs when the run's level is at or above its level and its pass is selected. **Network** checks also need `--network`. Cross-file checks marked *by file* take the pass of the file they hit.
 
-Today the engine has no levels, so the Level column says where an implemented check will sit, not how it is selected now.
+The Level column is how the engine selects the check: it runs when the run level is at or above that level and the pass is selected.
 
 ### Implemented
 
@@ -255,6 +269,9 @@ Today the engine has no levels, so the Level column says where an implemented ch
 | `inactive-codeowners` | Mechanical | `governance` | 1 | `CODEOWNERS` paths that are missing or untouched for a year. Handles are not checked. |
 | `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason, and past dates in fixtures. |
 | `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. |
+| `xfacts-label-drift` | Mechanical | `docs` | 1 | `APP_FACTS.md` frontmatter versus package manifests, LICENSE, and `generated.date`. A missing file is an info finding only when `xfacts.expect` includes `appfacts`. Does not recompute `inputs_fingerprint`. |
+| `featurefacts-drift` | Mechanical | `docs` | 1 | `FEATURE_FACTS.md` versus `.featurefacts/manifest.json` (projection fingerprint and artifact sha256) and listed commands, bins, and routes. |
+| `xfacts-prose` | Judgment | `docs` | 2 | Optional. On `APP_FACTS.md` only, whether the prose still matches the README and the repo-facts block. |
 | `dead-links` | Network | `docs` | 1 + `--network` | Markdown links returning 404 or 410 (first 20 unique URLs, HEAD only). |
 | `archived-deps` | Network | `deps` | 1 + `--network` | npm packages whose latest version is marked deprecated (first 15 dependencies). |
 | `temporal-copy` | Judgment | `docs`, `agents` | 2 (targeted files), 3 (all) | Time-anchored prose like "new in 2024", "coming soon", "currently in beta", or finished migrations. |
@@ -450,7 +467,7 @@ Stage 1 is meant to receive today's date, manifest and runtime versions, and rec
 
 ## Configuration & Run Outputs
 
-Optional read-only repo config (`evergreener.config.json`). `level` and `passes` set defaults; the CLI flags win. `checks.mechanical` and `checks.judgment` are implemented today; `level`, `passes`, and the `agents` surface key are planned (the engine reads `agentContext` today).
+Optional read-only repo config (`evergreener.config.json`). `level` and `passes` set defaults; the CLI flags win. `checks` can only narrow the run (see Status, "Choices"). `surfaces` keys are the pass names. A legacy `agentContext` key is read as `agents`. A legacy `ci` key is read as `runtime`, except CODEOWNERS paths (governance) and manifests (deps).
 
 ```json
 {
@@ -532,7 +549,7 @@ evergreener/
 - **In v1 — UI:** SvelteKit 3 + Svelte 5 dashboard on a dedicated LocalSlip port mirroring `bugsweeper` routes (`/`, `/findings`, `/sweep`), adding a Pass Freshness Heatmap that draws unexamined passes as "not examined", lane/pass/level/age filters, a run-label header on every run, an `ollanet` host/model picker, and a one-click Copy Refresh Prompt action, and a separate Advisories panel (planned) that stays out of the heatmap.
 - **In v1 — Docs:** FilePress site at `site/` for `evergreener.dev`, matching `ollanet`'s `filepress.config.ts` and `wrangler.jsonc` setup for Cloudflare Pages with guides for install, CLI, checks, `ollanet` setup, config, and CI.
 - **In v1 — Packaging:** Public MIT npm package with zero hardcoded workspace defaults; `evergreen-all` reads workspace and model settings from flags, `evergreener.config.json`, or `ollanet` discovery.
-- **In v1 — Run model:** `--level` and `--pass` with the run record. All four levels are v1, including Level 4 and its checks (`outdated-approach`, `aging-data-model`). The default is Level 2 with a fallback to Level 1. `--checks` is removed, not aliased. None of this is in the engine yet; build order is under Run Model, Sequencing.
+- **In v1 — Run model:** `--level` and `--pass` with the run record. All four levels are in the engine, including Level 4 and its checks (`outdated-approach`, `aging-data-model`). The default is Level 2 with a fallback to Level 1. `--checks` is removed, not aliased.
 - **Non-goal — a full security tool:** Evergreener reports known advisories (`known-advisories`, planned) because a dependency with a published exploit is stale. It does not try to be a security scanner: no automatic fixes or upgrade PRs, no license scanning, no secret scanning, no code-level vulnerability analysis, and no advisory data of its own beyond what OSV returns.
 - **Post-v1 — Deferred:** Automatic fix PRs and hosted GitHub App. Keep v1 strictly read-only and local-first; revisit optional `--fix` patch generation after real-world signal quality is proven.
 

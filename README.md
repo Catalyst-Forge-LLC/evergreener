@@ -24,37 +24,39 @@ pnpm evergreen-all -- --workspace ./projects --level 1 --runs ../evergreen-runs
 
 ## Coverage today
 
-Two independent controls shape a run. **Levels** set depth and cost: 1 offline (mechanical checks, no model, seconds, safe on every commit), 2 targeted (a local-model pass over manifests, CI, README, agent files, and schemas, given the repo's runtime and dependency versions), 3 audit (every file, every finding through the skeptic and a second opinion), 4 architecture (cross-file reasoning about outdated approaches and data structures). **Passes** set what is examined: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`. `--network` is separate and no level turns it on. Reports will record the level and passes that ran, so "clean at Level 1" never reads as "clean".
+Two independent controls shape a run. **Levels** set depth and cost: 1 offline (mechanical checks, no model, seconds, safe on every commit), 2 targeted (a local-model pass over manifests, CI, README, agent files, and schemas, given the repo's runtime and dependency versions), 3 audit (every file, every finding through the skeptic and a second opinion), 4 architecture (cross-file reasoning about outdated approaches and data structures). **Passes** set what is examined: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`. `--network` is separate and no level turns it on. Reports record the level and passes that ran, so "clean at Level 1" never reads as "clean".
 
-`--level` and `--pass` are specified in [docs/v1-spec.md](docs/v1-spec.md) and are not built yet: until they land, the engine still takes the old `--checks mechanical|judgment|all` flag (being removed, not aliased) and rejects `--level`, so the `--level` commands in these docs will not run yet.
-
-The default is Level 2. With no model found, a bare run falls back to Level 1, prints a loud warning, exits 0, and says so in the run label. An explicit `--level 2` or higher with no model exits 1. CI should pass `--level 1` explicitly, so it behaves the same on every machine.
+The default is Level 2. With no model found, a bare run falls back to Level 1, prints a loud warning, exits 0, and says so in the run label. An explicit `--level 2` or higher with no model exits 1. CI should pass `--level 1` explicitly, so it behaves the same on every machine. The full contract is [docs/v1-spec.md](docs/v1-spec.md).
 
 | Check | Level | Pass | Status |
 | --- | --- | --- | --- |
-| `eol-runtime-ci` | 1 | runtime | Implemented. Node only: `engines.node` plain pins, workflow `node-version`, `checkout` and `setup-node` below v4, `ubuntu-20.04` |
+| `eol-runtime-ci` | 1 | runtime | Implemented. Node ranges, Python, Go, Ruby, PHP, Docker `FROM`, `.tool-versions`, workflow pins, `checkout` and `setup-node` below v4, `ubuntu-20.04`. Optional endoflife.date refresh with `--network` |
 | `env-example-drift` | 1 | runtime | Implemented |
-| `closed-todo` | 1 | code | Implemented. Passed dates and missing paths |
+| `legacy-tool-config` | 1 | runtime | Implemented. `.travis.yml`, `tslint.json`, `.eslintrc*`, AppVeyor, JSHint |
+| `closed-todo` | 1 | by file | Implemented. Passed dates and missing paths |
 | `past-test-dates` | 1 | code | Implemented. Skips with no reason, past fixture dates |
 | `stale-media` | 1 | media | Implemented. README Markdown images only |
 | `inactive-codeowners` | 1 | governance | Implemented. Paths only |
 | `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->` |
+| `xfacts-label-drift` | 1 | docs | Implemented. `APP_FACTS.md` versus manifests, license, and `generated.date`. Missing file is info, and only when `xfacts.expect` includes `appfacts` |
+| `featurefacts-drift` | 1 | docs | Implemented. Manifest fingerprint and sha256, plus listed bins, commands, and routes |
+| `xfacts-prose` | 2 | docs | Implemented. Optional judgment of `APP_FACTS.md` prose. Tests use a mocked model |
+| `agent-dead-refs` | 1 | agents | Implemented. Missing paths and package scripts named in agent files |
+| `superseded-deps`, `unneeded-polyfill` | 1 | deps | Implemented. Offline tables |
 | `dead-links` | 1 + `--network` | docs | Implemented. Markdown, 404 and 410 only |
-| `archived-deps` | 1 + `--network` | deps | Implemented. npm deprecation flag, first 15 dependencies |
-| `temporal-copy`, `factual-drift`, `docs-code-drift` | 2, 3 | docs | Implemented, never run against a live model |
-| `agent-context-rot` | 2, 3 | agents | Implemented, never run against a live model |
-| `governance-drift` | 2, 3 | governance | Implemented, never run against a live model |
-| `terminology-drift` | 3 | docs | Implemented, never run against a live model |
-| `code-fossil` | 3 | code | Implemented, never run against a live model. Single file |
-| `superseded-deps`, `unneeded-polyfill`, `outdated-deps` | 1 (`--network` for versions) | deps | Planned |
-| `legacy-tool-config`, broader EOL data | 1 | runtime | Planned. Other runtimes, range pins, retired config formats |
-| `dependency-drift` | 2, 3 | deps | Planned |
-| `aging-data-model` | 3, 4 | data | Planned |
-| `outdated-approach` | 4 | code | Planned |
+| `archived-deps`, `outdated-deps` | 1 + `--network` | deps | Implemented. No 15-package cap. npm, PyPI, and (for outdated) crates.io |
+| `known-advisories` | 1 + `--network` | deps | Implemented. Lockfiles, OSV, separate advisory severity, runtime or dev scope. Not part of the freshness score |
+| `temporal-copy`, `factual-drift`, `docs-code-drift` | 2, 3 | docs | Implemented. Tests use a mocked model |
+| `agent-context-rot` | 2, 3 | agents | Implemented. Tests use a mocked model |
+| `governance-drift`, `dependency-drift` | 2, 3 | governance, deps | Implemented. Tests use a mocked model |
+| `terminology-drift` | 3 | docs | Implemented. Tests use a mocked model |
+| `code-fossil` | 3 | code | Implemented. Single file. Tests use a mocked model |
+| `aging-data-model` | 3, 4 | data | Implemented. Per file at Level 3, cross-file at Level 4 |
+| `outdated-approach` | 4 | code | Implemented. Cross-file |
 
-Also planned: a repo-facts block sent with every judgment call, file triage that skips binaries and lockfiles and ranks manifests and CI first, and an `--untouched-for` selector. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale".
+Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, and lockfiles. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
-The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). That repository is not created yet. The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
+The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
 
 ## Verify
 

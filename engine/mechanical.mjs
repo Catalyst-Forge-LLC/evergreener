@@ -1,10 +1,53 @@
 // Deterministic checks. No network unless the caller passes fetchImpl.
 
-const EOL_NODE = [
-  { major: 16, end: "2023-09-11" },
-  { major: 18, end: "2025-04-30" },
-  { major: 20, end: "2026-04-30" },
-  { major: 22, end: "2027-04-30" },
+import { isAgentPath, passFor } from "./classify.mjs";
+
+export const EOL_TABLES = {
+  node: [
+    { major: "16", end: "2023-09-11" },
+    { major: "18", end: "2025-04-30" },
+    { major: "20", end: "2026-04-30" },
+    { major: "22", end: "2027-04-30" },
+    { major: "24", end: "2028-04-30" },
+    { major: "26", end: "2029-04-30" },
+  ],
+  python: [
+    { major: "3.8", end: "2024-10-07" },
+    { major: "3.9", end: "2025-10-31" },
+    { major: "3.10", end: "2026-10-31" },
+    { major: "3.11", end: "2027-10-31" },
+    { major: "3.12", end: "2028-10-31" },
+    { major: "3.13", end: "2029-10-31" },
+  ],
+  go: [
+    { major: "1.21", end: "2024-08-13" },
+    { major: "1.22", end: "2025-02-11" },
+    { major: "1.23", end: "2025-08-12" },
+    { major: "1.24", end: "2026-02-10" },
+    { major: "1.25", end: "2026-08-12" },
+    { major: "1.26", end: "2027-02-10" },
+    { major: "1.27", end: "2027-08-11" },
+  ],
+  ruby: [
+    { major: "3.1", end: "2025-03-31" },
+    { major: "3.2", end: "2026-03-31" },
+    { major: "3.3", end: "2027-03-31" },
+    { major: "3.4", end: "2028-03-31" },
+  ],
+  php: [
+    { major: "8.0", end: "2023-11-26" },
+    { major: "8.1", end: "2025-12-31" },
+    { major: "8.2", end: "2026-12-31" },
+    { major: "8.3", end: "2027-12-31" },
+    { major: "8.4", end: "2028-12-31" },
+  ],
+};
+
+const LEGACY_FILES = [
+  [".travis.yml", "Travis CI config is a retired format"],
+  ["tslint.json", "TSLint config is a retired format"],
+  ["appveyor.yml", "AppVeyor config is a retired format"],
+  [".jshintrc", "JSHint config is a retired format"],
 ];
 
 const RETIRED_ACTIONS = [
@@ -32,18 +75,98 @@ export const MECHANICAL_IDS = [
   "verify-by",
 ];
 
-export const NETWORK_IDS = ["dead-links", "archived-deps"];
+export const NETWORK_IDS = ["dead-links"];
 
-export function surfaceFor(rel, extra = {}) {
-  const path = rel.replace(/\\/g, "/");
-  const agent = extra.agentContext ?? ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
-  const docs = extra.docs ?? ["README.md"];
-  if (agent.some((item) => path === item || path.endsWith("/" + item) || path.startsWith(".cursor/"))) return "agentContext";
-  if (path.startsWith(".github/") || path.endsWith(".yml") && path.includes("workflow")) return "ci";
-  if (path === "package.json" || path === "pyproject.toml" || path === "go.mod" || path === "Cargo.toml") return "ci";
-  if (docs.some((item) => item.endsWith("/**") ? false : path === item || path.endsWith("/" + item))) return "docs";
-  if (path.startsWith("docs/") || path.startsWith("site/") || path.endsWith(".md")) return "docs";
-  return "code";
+export function surfaceFor(rel) {
+  return passFor(String(rel || "").replace(/\\/g, "/"));
+}
+
+function compareMajor(a, b) {
+  const as = String(a).split(".").map((part) => Number(part) || 0);
+  const bs = String(b).split(".").map((part) => Number(part) || 0);
+  const n = Math.max(as.length, bs.length);
+  for (let i = 0; i < n; i++) {
+    const delta = (as[i] || 0) - (bs[i] || 0);
+    if (delta) return delta;
+  }
+  return 0;
+}
+
+function majorToken(token, ecosystem) {
+  const text = String(token || "").trim().replace(/^v/, "");
+  if (ecosystem === "node") {
+    const match = text.match(/(\d{2})/);
+    return match ? match[1] : null;
+  }
+  const match = text.match(/(\d+\.\d+)/);
+  return match ? match[1] : null;
+}
+
+function satisfiesOne(part, major, ecosystem) {
+  const text = part.trim().replace(/^v/, "");
+  const op = text.match(/^(>=|<=|>|<|\^|~|=)/);
+  const rest = op ? text.slice(op[1].length) : text;
+  const got = majorToken(rest, ecosystem);
+  if (!got) return false;
+  if (!op || op[1] === "=" || op[1] === "^" || op[1] === "~") return got === major;
+  const cmp = compareMajor(major, got);
+  if (op[1] === ">=") return cmp >= 0;
+  if (op[1] === "<=") return cmp <= 0;
+  if (op[1] === ">") return cmp > 0;
+  return cmp < 0;
+}
+
+function satisfies(token, major, ecosystem) {
+  const text = String(token || "").trim().replace(/^['"]|['"]$/g, "");
+  if (!text) return false;
+  if (text.includes("||")) return text.split("||").some((part) => satisfies(part.trim(), major, ecosystem));
+  const parts = text.split(/\s+/).filter(Boolean);
+  if (parts.length === 1 && !/^(>=|<=|>|<|\^|~|=)/.test(parts[0])) return majorToken(parts[0], ecosystem) === major;
+  return parts.every((part) => satisfiesOne(part, major, ecosystem));
+}
+
+export function eolHit(token, ecosystem, now, tables = EOL_TABLES) {
+  const rows = tables[ecosystem] || [];
+  if (!rows.length || token == null || token === "") return null;
+  const satisfying = rows.map((row) => row.major).filter((major) => satisfies(token, major, ecosystem));
+  if (!satisfying.length) {
+    const exact = majorToken(token, ecosystem);
+    const oldest = rows[0];
+    if (exact && oldest && compareMajor(exact, oldest.major) < 0) return { major: exact, end: oldest.end, ecosystem };
+    return null;
+  }
+  const day = isoDay(now);
+  const live = satisfying.filter((major) => {
+    const row = rows.find((item) => item.major === major);
+    return row && day <= row.end;
+  });
+  if (live.length) return null;
+  const newest = satisfying.slice().sort(compareMajor).at(-1);
+  const row = rows.find((item) => item.major === newest);
+  return row ? { major: row.major, end: row.end, ecosystem } : null;
+}
+
+export async function refreshEolTables(fetchImpl, base = process.env.EVERGREEN_EOL_BASE || "https://endoflife.date") {
+  const tables = structuredClone(EOL_TABLES);
+  const products = { node: "nodejs", python: "python", go: "go", ruby: "ruby", php: "php" };
+  for (const [ecosystem, product] of Object.entries(products)) {
+    try {
+      const res = await fetchImpl(String(base).replace(/\/+$/, "") + "/api/" + product + ".json");
+      if (!res.ok) continue;
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length) continue;
+      const merged = [];
+      for (const row of rows) {
+        if (!row?.cycle) continue;
+        if (row.eol === false) merged.push({ major: String(row.cycle), end: "2999-01-01" });
+        else if (typeof row.eol === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.eol)) merged.push({ major: String(row.cycle), end: row.eol.slice(0, 10) });
+      }
+      if (merged.length) tables[ecosystem] = merged.sort((a, b) => compareMajor(a.major, b.major));
+    } catch {
+      /* static table stays */
+    }
+  }
+  return tables;
 }
 
 function surfaceOf(file) {
@@ -77,21 +200,23 @@ function ageDays(iso, now) {
   return Math.floor((now.getTime() - then.getTime()) / 86_400_000);
 }
 
-function nodeMajor(token) {
-  const match = String(token).match(/(\d{2})/);
-  return match ? Number(match[1]) : null;
+function pushEol(out, file, token, ecosystem, now, tables, title) {
+  const row = eolHit(token, ecosystem, now, tables);
+  if (!row) return;
+  const index = file.text.indexOf(String(token).replace(/^['"]|['"]$/g, "")) >= 0 ? file.text.indexOf(String(token).slice(0, 12)) : file.text.indexOf(row.major);
+  out.push(finding({
+    check: "eol-runtime-ci",
+    file: file.path,
+    surface: "runtime",
+    severity: "high",
+    title,
+    lines: String(lineOf(file.text, Math.max(index, 0))),
+    evidence: `${ecosystem} ${row.major} ended support on ${row.end}. Pin: ${String(token).trim()}.`,
+    suggested_update: `Move off ${ecosystem} ${row.major}, which ended on ${row.end}.`,
+  }));
 }
 
-function nodeIsEol(token, now) {
-  const major = nodeMajor(token);
-  if (!major) return null;
-  const row = EOL_NODE.find((item) => item.major === major);
-  if (!row) return null;
-  if (isoDay(now) <= row.end) return null;
-  return row;
-}
-
-export function runMechanical({ files, now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [] }) {
+export function runMechanical({ files, now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [], passes = null, eolTables = null }) {
   const want = only instanceof Set ? only : only ? new Set(only) : null;
   const enabled = (id) => !want || want.has(id);
   const pinnedSet = new Set(pinned);
@@ -100,65 +225,82 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
   const out = [];
   const day = isoDay(now);
 
-  const allow = (file, id) => enabled(id) && !pinnedSet.has(file.path) && !(NETWORK_IDS.includes(id) && !network);
+  const tables = eolTables || EOL_TABLES;
+  const passOk = (file) => {
+    if (!passes) return true;
+    const pass = file.surface || surfaceFor(file.path);
+    return passes.has(pass);
+  };
+  const byFile = new Set(["closed-todo", "verify-by"]);
+  const allow = (file, id) => enabled(id) && !pinnedSet.has(file.path) && !(NETWORK_IDS.includes(id) && !network) && (!byFile.has(id) || passOk(file));
 
   if (enabled("eol-runtime-ci")) {
     const pkg = byPath.get("package.json");
     if (pkg && !pinnedSet.has("package.json")) {
       try {
         const json = JSON.parse(pkg.text);
-        const pin = json.engines?.node;
-        if (typeof pin === "string" && /^\d/.test(pin.trim())) {
-          const row = nodeIsEol(pin, now);
-          if (row) {
-            out.push(finding({
-              check: "eol-runtime-ci",
-              file: "package.json",
-              surface: "ci",
-              severity: "high",
-              title: `Node ${row.major} is past end of life`,
-              lines: String(lineOf(pkg.text, pkg.text.indexOf(pin))),
-              evidence: `engines.node is "${pin}". Node ${row.major} ended support on ${row.end}.`,
-              suggested_update: `Pin engines.node to a supported line. Node ${row.major} ended on ${row.end}.`,
-            }));
-          }
-        }
+        if (typeof json.engines?.node === "string") pushEol(out, pkg, json.engines.node, "node", now, tables, `Node ${json.engines.node} is past end of life`);
       } catch {
-        /* package.json is not the mechanical parser's job when it is invalid */
+        /* invalid package.json is ignored */
+      }
+    }
+    for (const name of [".nvmrc", ".node-version"]) {
+      const file = byPath.get(name);
+      if (file && !pinnedSet.has(name)) pushEol(out, file, file.text.trim(), "node", now, tables, `${name} pins an end-of-life Node`);
+    }
+    const tools = byPath.get(".tool-versions");
+    if (tools && !pinnedSet.has(tools.path)) {
+      for (const line of tools.text.split(/\r?\n/)) {
+        const match = line.match(/^(nodejs|node|python|ruby|golang|go|php)\s+(\S+)/);
+        if (!match) continue;
+        const ecosystem = match[1] === "nodejs" || match[1] === "node" ? "node" : match[1] === "golang" ? "go" : match[1];
+        pushEol(out, tools, match[2], ecosystem, now, tables, `${ecosystem} ${match[2]} in .tool-versions is past end of life`);
       }
     }
     for (const file of files) {
-      if (!allow(file, "eol-runtime-ci")) continue;
-      if (!file.path.startsWith(".github/workflows/")) continue;
-      for (const [re, label] of RETIRED_ACTIONS) {
-        const match = re.exec(file.text);
-        if (!match) continue;
-        out.push(finding({
-          check: "eol-runtime-ci",
-          file: file.path,
-          surface: "ci",
-          severity: "high",
-          title: `Retired CI pin: ${label}`,
-          lines: String(lineOf(file.text, match.index)),
-          evidence: `Found "${match[0]}" in ${file.path}.`,
-          suggested_update: `Replace ${match[0]} with a current major version.`,
-        }));
+      if (file.path.endsWith("pyproject.toml") && !pinnedSet.has(file.path)) {
+        const requires = file.text.match(/requires-python\s*=\s*["']([^"']+)["']/);
+        if (requires) pushEol(out, file, requires[1], "python", now, tables, `requires-python ${requires[1]} only allows end-of-life Python`);
       }
-      const nodePin = file.text.match(/node-version:\s*['"]?(\d+)/);
-      if (nodePin) {
-        const row = nodeIsEol(nodePin[1], now);
-        if (row) {
+      if (file.path.endsWith("go.mod") && !pinnedSet.has(file.path)) {
+        const go = file.text.match(/^go\s+(\d+\.\d+(?:\.\d+)?)/m);
+        if (go) pushEol(out, file, ">=" + go[1], "go", now, tables, `go ${go[1]} only matches end-of-life Go`);
+      }
+      if (!allow(file, "eol-runtime-ci")) continue;
+      if (file.path.startsWith(".github/workflows/")) {
+        for (const [re, label] of RETIRED_ACTIONS) {
+          const match = re.exec(file.text);
+          if (!match) continue;
           out.push(finding({
             check: "eol-runtime-ci",
             file: file.path,
-            surface: "ci",
+            surface: "runtime",
             severity: "high",
-            title: `CI pins EOL Node ${row.major}`,
-            lines: String(lineOf(file.text, nodePin.index)),
-            evidence: `node-version ${nodePin[1]} ended support on ${row.end}.`,
-            suggested_update: `Move node-version off Node ${row.major}.`,
+            title: `Retired CI pin: ${label}`,
+            lines: String(lineOf(file.text, match.index)),
+            evidence: `Found "${match[0]}" in ${file.path}.`,
+            suggested_update: `Replace ${match[0]} with a current major version.`,
           }));
         }
+        for (const match of file.text.matchAll(/(node-version|python-version|go-version|ruby-version):\s*['"]?([0-9][^'"\s]*)/g)) {
+          const ecosystem = match[1] === "node-version" ? "node" : match[1] === "python-version" ? "python" : match[1] === "go-version" ? "go" : "ruby";
+          pushEol(out, file, match[2], ecosystem, now, tables, `CI pins end-of-life ${ecosystem} ${match[2]}`);
+        }
+      }
+      if (/^dockerfile/i.test(file.path.split("/").pop() || "")) {
+        const from = file.text.match(/^FROM\s+(\S+)/im);
+        if (!from) continue;
+        const image = from[1];
+        const node = image.match(/node:(\d+)/i);
+        const python = image.match(/python:(\d+\.\d+)/i);
+        const go = image.match(/golang:(\d+\.\d+)/i);
+        const ruby = image.match(/ruby:(\d+\.\d+)/i);
+        const php = image.match(/php:(\d+\.\d+)/i);
+        if (node) pushEol(out, file, node[1], "node", now, tables, `Dockerfile uses end-of-life Node ${node[1]}`);
+        if (python) pushEol(out, file, python[1], "python", now, tables, `Dockerfile uses end-of-life Python ${python[1]}`);
+        if (go) pushEol(out, file, go[1], "go", now, tables, `Dockerfile uses end-of-life Go ${go[1]}`);
+        if (ruby) pushEol(out, file, ruby[1], "ruby", now, tables, `Dockerfile uses end-of-life Ruby ${ruby[1]}`);
+        if (php) pushEol(out, file, php[1], "php", now, tables, `Dockerfile uses end-of-life PHP ${php[1]}`);
       }
     }
   }
@@ -185,7 +327,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
         out.push(finding({
           check: "env-example-drift",
           file: ".env.example",
-          surface: "docs",
+          surface: "runtime",
           title: `${key} is documented but no longer read`,
           lines: String(example.text.split(/\r?\n/).findIndex((line) => line.startsWith(key + "=")) + 1),
           evidence: `${key} is in .env.example and does not appear as an env read in tracked files.`,
@@ -197,7 +339,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
         out.push(finding({
           check: "env-example-drift",
           file: ".env.example",
-          surface: "docs",
+          surface: "runtime",
           severity: "low",
           title: `${key} is read in code and missing from .env.example`,
           lines: "1",
@@ -263,7 +405,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
         out.push(finding({
           check: "stale-media",
           file: "README.md",
-          surface: "docs",
+          surface: "media",
           severity: "low",
           title: `README media lags the code: ${target}`,
           lines: String(lineOf(readme.text, match.index)),
@@ -288,7 +430,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
           out.push(finding({
             check: "inactive-codeowners",
             file: owners.path,
-            surface: "ci",
+            surface: "governance",
             title: `CODEOWNERS path is missing: ${rel}`,
             lines: String(index + 1),
             evidence: trimmed,
@@ -302,7 +444,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
             out.push(finding({
               check: "inactive-codeowners",
               file: owners.path,
-              surface: "ci",
+              surface: "governance",
               severity: "low",
               title: `CODEOWNERS path has no commit in a year: ${rel}`,
               lines: String(index + 1),
@@ -380,6 +522,74 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
     }
   }
 
+  if (enabled("legacy-tool-config")) {
+    for (const file of files) {
+      if (!allow(file, "legacy-tool-config")) continue;
+      const base = file.path.split("/").pop();
+      const known = LEGACY_FILES.find(([name]) => name === base);
+      const eslintrc = base === ".eslintrc" || base.startsWith(".eslintrc.");
+      if (!known && !eslintrc) continue;
+      out.push(finding({
+        check: "legacy-tool-config",
+        file: file.path,
+        surface: "runtime",
+        title: known ? known[1] : "ESLint legacy config; flat config is the current format",
+        lines: "1",
+        evidence: `${file.path} is a retired tool config.`,
+        suggested_update: eslintrc ? "Move this project to eslint.config.js." : `Remove ${file.path} and use the current tool.`,
+      }));
+    }
+  }
+
+  if (enabled("agent-dead-refs")) {
+    const scripts = new Set();
+    const pkg = byPath.get("package.json");
+    if (pkg) {
+      try {
+        for (const name of Object.keys(JSON.parse(pkg.text).scripts || {})) scripts.add(name);
+      } catch {
+        /* ignore */
+      }
+    }
+    const builtins = new Set(["install", "ci", "test", "start", "run", "exec", "dlx", "create", "init", "add", "remove", "update", "publish"]);
+    for (const file of files) {
+      if (!allow(file, "agent-dead-refs") || !isAgentPath(file.path)) continue;
+      const seen = new Set();
+      for (const match of file.text.matchAll(/`([^`\n]+)`/g)) {
+        const rel = match[1].replace(/\\/g, "/").replace(/^\.\//, "");
+        if (seen.has(rel) || /^https?:/.test(rel) || rel.includes(" ") || rel.includes("*")) continue;
+        if (!rel.includes("/") && !/\.[a-z0-9]+$/i.test(rel)) continue;
+        seen.add(rel);
+        if (tracked.has(rel)) continue;
+        out.push(finding({
+          check: "agent-dead-refs",
+          file: file.path,
+          surface: "agents",
+          title: `Agent file points at a missing path`,
+          lines: String(lineOf(file.text, match.index)),
+          evidence: `\`${rel}\` is named in ${file.path} and is not a tracked file.`,
+          suggested_update: `Update ${file.path}. \`${rel}\` is not in this repo.`,
+        }));
+      }
+      if (!scripts.size && !pkg) continue;
+      for (const match of file.text.matchAll(/\b(?:npm|pnpm|yarn)\s+(?:run\s+)?([A-Za-z][\w:-]*)/g)) {
+        const name = match[1];
+        if (builtins.has(name) || scripts.has(name) || seen.has("script:" + name)) continue;
+        seen.add("script:" + name);
+        out.push(finding({
+          check: "agent-dead-refs",
+          file: file.path,
+          surface: "agents",
+          severity: "low",
+          title: `Agent file names a missing package script`,
+          lines: String(lineOf(file.text, match.index)),
+          evidence: `\`${name}\` is not a script in package.json.`,
+          suggested_update: `Add a "${name}" script, or correct the command in ${file.path}.`,
+        }));
+      }
+    }
+  }
+
   return out;
 }
 
@@ -422,41 +632,6 @@ export async function runNetworkChecks({ files, fetchImpl, only = null }) {
             evidence: `${url} — ${err instanceof Error ? err.message : "request failed"}`,
             suggested_update: `Confirm ${url} is still the right address.`,
           }));
-        }
-      }
-    }
-  }
-  if (!want || want.has("archived-deps")) {
-    const pkg = files.find((file) => file.path === "package.json");
-    if (pkg) {
-      let json;
-      try {
-        json = JSON.parse(pkg.text);
-      } catch {
-        json = null;
-      }
-      const names = Object.keys({ ...json?.dependencies, ...json?.devDependencies }).slice(0, 15);
-      for (const name of names) {
-        try {
-          const res = await fetchImpl("https://registry.npmjs.org/" + encodeURIComponent(name));
-          if (!res.ok) continue;
-          const body = await res.json();
-          const latest = body["dist-tags"]?.latest;
-          const deprecated = latest ? body.versions?.[latest]?.deprecated : null;
-          if (typeof deprecated === "string" && deprecated) {
-            out.push(finding({
-              check: "archived-deps",
-              file: "package.json",
-              surface: "ci",
-              severity: "medium",
-              title: `${name} is deprecated on npm`,
-              lines: "1",
-              evidence: deprecated.slice(0, 300),
-              suggested_update: `Replace ${name}. npm marks ${latest} deprecated.`,
-            }));
-          }
-        } catch {
-          /* a registry miss is not a finding */
         }
       }
     }

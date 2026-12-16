@@ -1,11 +1,11 @@
-import type { Finding, Severity, Surface, TriageStatus, Verdict } from "./types";
+import type { Finding, PassName, Severity, TriageStatus, Verdict } from "./types";
 
-export const SEVERITIES: Severity[] = ["high", "medium", "low"];
+export const SEVERITIES: Severity[] = ["high", "medium", "low", "info"];
 export const TRIAGE_STATUSES: TriageStatus[] = ["open", "refreshed", "still-current", "wontfix"];
-export const SURFACES: Surface[] = ["code", "docs", "agentContext", "ci"];
+export const SURFACES: PassName[] = ["deps", "runtime", "code", "data", "docs", "agents", "media", "governance"];
 export const VERDICTS: Array<Verdict | "all"> = ["confirmed", "uncertain", "rejected", "unverified", "all"];
 
-const RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
+const RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2, info: 3 };
 
 export function compareFindings(a: Finding, b: Finding): number {
   return (

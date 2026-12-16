@@ -76,6 +76,7 @@ h2 { margin: 0 0 4px; }
 }
 .metric .v, .heat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .metric .k, .heat span, .metric .s { color: var(--muted); font-size: 12px; }
+.heat.unexamined { background: transparent; border-style: dashed; }
 .metric.high .v { color: var(--high); }
 .metric.medium .v { color: var(--medium); }
 .toolbar { display: flex; gap: 8px; align-items: center; margin: 12px 0; }

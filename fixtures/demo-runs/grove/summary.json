@@ -12,5 +12,23 @@
   "uncertain": 0,
   "rejected": 0,
   "unverified": 0,
-  "surfaces": { "code": 100, "docs": 62, "agentContext": 100, "ci": 100 }
+  "surfaces": {
+    "deps": 100,
+    "runtime": 100,
+    "code": 100,
+    "data": null,
+    "docs": 62,
+    "agents": 100,
+    "media": 100,
+    "governance": 100
+  },
+  "run": {
+    "level": 2,
+    "level_requested": 2,
+    "level_source": "flag",
+    "fallback_reason": null,
+    "level_name": "targeted",
+    "label": "Level 2 (targeted), network off. Not examined: data."
+  },
+  "advisories": { "checked": false, "reason": "--network not passed" }
 }

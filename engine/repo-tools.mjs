@@ -65,6 +65,47 @@ function git(repo, args, encoding = "utf8") {
   });
 }
 
+const LOCKFILE_NAMES = [
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "Cargo.lock",
+  "go.sum",
+  "poetry.lock",
+  "uv.lock",
+  "Pipfile.lock",
+  "Gemfile.lock",
+  "composer.lock",
+];
+
+export function listUntrackedLockfiles(repo) {
+  const names = new Set(LOCKFILE_NAMES);
+  const collect = (args) => {
+    try {
+      const buf = git(repo, args, "buffer");
+      return buf.toString("utf8").split("\0").map((item) => item.replace(/\\/g, "/")).filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+  const plain = collect(["-c", "core.quotepath=false", "ls-files", "-z", "--others", "--exclude-standard"]);
+  const ignored = collect(["-c", "core.quotepath=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard"]);
+  const out = [];
+  const seen = new Set();
+  for (const rel of plain) {
+    if (!names.has(rel.split("/").pop()) || seen.has(rel)) continue;
+    seen.add(rel);
+    out.push({ path: rel, reason: "untracked: not committed" });
+  }
+  for (const rel of ignored) {
+    if (!names.has(rel.split("/").pop()) || seen.has(rel)) continue;
+    seen.add(rel);
+    out.push({ path: rel, reason: "untracked: gitignored" });
+  }
+  return out;
+}
+
 export function listTracked(repo) {
   const buf = git(repo, ["-c", "core.quotepath=false", "ls-files", "-z"], "buffer");
   const text = buf.toString("utf8");

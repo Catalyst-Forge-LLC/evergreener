@@ -1,6 +1,7 @@
-export type Severity = "high" | "medium" | "low";
-export type Lane = "mechanical" | "judgment";
-export type Surface = "code" | "docs" | "agentContext" | "ci";
+export type Severity = "high" | "medium" | "low" | "info";
+export type Lane = "mechanical" | "judgment" | "advisory";
+export type PassName = "deps" | "runtime" | "code" | "data" | "docs" | "agents" | "media" | "governance";
+export type Surface = PassName;
 export type Verdict = "confirmed" | "uncertain" | "rejected" | "unverified";
 export type TriageStatus = "open" | "refreshed" | "still-current" | "wontfix";
 export type RunsSource = "override" | "env" | "default" | "demo";
@@ -11,12 +12,7 @@ export interface SeverityCounts {
   low: number;
 }
 
-export interface SurfaceScores {
-  code: number;
-  docs: number;
-  agentContext: number;
-  ci: number;
-}
+export type SurfaceScores = Record<PassName, number | null>;
 
 export interface TriageState {
   status: TriageStatus;
@@ -40,6 +36,8 @@ export interface Finding {
   ageDays: number | null;
   verdict: Verdict;
   triage: TriageState;
+  advisorySeverity?: string | null;
+  scope?: string | null;
 }
 
 export interface RepoRow {
@@ -54,6 +52,9 @@ export interface RepoRow {
   rejected: number;
   surfaces: SurfaceScores;
   status: string;
+  label: string | null;
+  advisoriesChecked: boolean | "partial" | null;
+  advisoryTotal: number | null;
 }
 
 export interface Metrics {

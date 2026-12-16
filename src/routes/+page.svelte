@@ -1,14 +1,16 @@
 <script lang="ts">
   import { getContext } from "svelte";
   import { surfaceLabel } from "#lib/format";
-  import type { Surface } from "#lib/types";
+  import type { PassName } from "#lib/types";
   import type { SweepStore } from "#lib/sweep-store.svelte";
 
   const store = getContext<SweepStore>("sweep");
   const metrics = $derived(store.snapshot.metrics);
-  const surfaces: Surface[] = ["code", "docs", "agentContext", "ci"];
+  const passes: PassName[] = ["deps", "runtime", "code", "data", "docs", "agents", "media", "governance"];
+  const label = $derived(store.snapshot.repos.length === 1 ? store.snapshot.repos[0].label : null);
 
-  function heat(score: number): string {
+  function heat(score: number | null): string {
+    if (score == null) return "";
     const alpha = 0.15 + (1 - score / 100) * 0.55;
     return `background: rgba(227, 106, 93, ${alpha})`;
   }
@@ -20,15 +22,17 @@
   <div class="page-head">
     <div>
       <h2>Overview</h2>
-      <p class="lede">Mechanical checks are verifiable. Judgment findings stay out of the totals until the skeptic confirms them.</p>
+      <p class="lede">A score is only the passes that ran. An empty cell was not examined. Advisories stay off this heatmap.</p>
     </div>
   </div>
+  {#if label}<p class="banner" data-testid="run-label">{label}</p>{/if}
 
   <div class="heatmap" data-testid="heatmap">
-    {#each surfaces as surface (surface)}
-      <a class="heat" href={"/findings?surface=" + surface} style={heat(metrics.surfaces[surface])}>
-        <span>{surfaceLabel(surface)}</span>
-        <strong data-testid={"heat-" + surface}>{metrics.surfaces[surface]}</strong>
+    {#each passes as pass (pass)}
+      <a class="heat" class:unexamined={metrics.surfaces[pass] == null} href={"/findings?surface=" + pass} style={heat(metrics.surfaces[pass])}>
+        <span>{surfaceLabel(pass)}</span>
+        <strong data-testid={"heat-" + pass}>{metrics.surfaces[pass] == null ? "—" : metrics.surfaces[pass]}</strong>
+        {#if metrics.surfaces[pass] == null}<span>not examined</span>{/if}
       </a>
     {/each}
   </div>
@@ -45,20 +49,18 @@
   <div class="table-wrap">
     <table class="data">
       <thead>
-        <tr><th>Repo</th><th>Docs</th><th>Agent</th><th>CI</th><th>Code</th><th>Status</th></tr>
+        <tr><th>Repo</th><th>Label</th><th>Advisories</th><th>Status</th></tr>
       </thead>
       <tbody>
         {#each store.snapshot.repos as repo (repo.name)}
           <tr>
             <td><a href={"/findings?repo=" + encodeURIComponent(repo.name)}>{repo.name}</a></td>
-            <td>{repo.surfaces.docs}</td>
-            <td>{repo.surfaces.agentContext}</td>
-            <td>{repo.surfaces.ci}</td>
-            <td>{repo.surfaces.code}</td>
+            <td>{repo.label || "—"}</td>
+            <td>{repo.advisoriesChecked === false ? "not checked" : repo.advisoriesChecked == null ? "—" : repo.advisoryTotal}</td>
             <td>{repo.status}</td>
           </tr>
         {:else}
-          <tr><td colspan="6">No runs in this folder yet. Open Sweep to scan a repo, or keep the demo fixture.</td></tr>
+          <tr><td colspan="4">No runs in this folder yet. Open Sweep to scan a repo, or keep the demo fixture.</td></tr>
         {/each}
       </tbody>
     </table>

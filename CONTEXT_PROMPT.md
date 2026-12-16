@@ -2,7 +2,7 @@
 
 Evergreener is a public, local-first freshness scanner. It reports anything in a repo that has gone stale: dependencies, outdated approaches and idioms, aging data structures, EOL runtimes and CI pins, docs, agent instructions, and project facts. The engine covers part of that today (see README, "Coverage today"). BugSweeper is the private sibling and looks for bugs. Do not copy BugSweeper's `private: true` package rule.
 
-The hero flow is `evergreen ./my-repo --resume` (or `--level 1` with no model; the engine still takes the old `--checks` flag until the change lands in code), writing `EVERGREEN.md`, `summary.json`, and `files/*.json` outside the repo, then reading them in the dashboard at `http://127.0.0.1:5215`.
+The hero flow is `evergreen ./my-repo` (Level 2, falling back to Level 1 when no model is found) or `evergreen ./my-repo --level 1`, writing `EVERGREEN.md`, `summary.json`, and `files/*.json` outside the repo, then reading them in the dashboard at `http://127.0.0.1:5215`.
 
 ## Tech Stack
 
@@ -12,7 +12,7 @@ The hero flow is `evergreen ./my-repo --resume` (or `--level 1` with no model; t
 - **Styling:** IBM Plex Sans and IBM Plex Mono. No Tailwind.
 - **Database/Storage:** None. Run files live under `runs/` or `fixtures/demo-runs`. The only write in a runs directory is `.evergreener-triage.json`.
 - **AI/LLM:** Optional. `--endpoint` plus `--model`, or a dynamic import of `ollanet` (`scanNetwork({ lanScan: false })`, `resolveTarget`). No cloud API key.
-- **Deployment:** Public npm package `evergreener` from the repository root. Git host is GitHub, `https://github.com/Catalyst-Forge-LLC/evergreener` (repository not created, not pushed). Docs site in `site/` via FilePress for Cloudflare Pages project `evergreener` and `https://evergreener.dev`. The Pages project is not provisioned. The Cloudflare account is still unstated.
+- **Deployment:** Public npm package `evergreener` from the repository root. Git host is GitHub, `https://github.com/Catalyst-Forge-LLC/evergreener`. The package is not published. Docs site in `site/` via FilePress for Cloudflare Pages project `evergreener` and `https://evergreener.dev`. The Pages project is not provisioned. The Cloudflare account is still unstated.
 - **Local ports:** Lease `evergreener` is 5215. Lease `evergreener-site` is 5216. BugSweeper keeps 5213 and 5214.
 - **Key Dependencies:** SvelteKit, Vite, Vitest, IBM Plex. `ollanet`, FilePress, and Wrangler are optional or site-only.
 
@@ -72,8 +72,9 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 
 ### In Progress
 
-- Judgment tool loop is implemented and untested against a live model.
-- FilePress guides live in `site/pages/` (`/install`, `/cli`, `/checks`, `/ollanet`, `/config`, `/ci`). `pnpm --dir site build` completed. The site has not been shipped.
+- Judgment tool loop is implemented and tested against a mocked model. It has not been run against a live local model.
+- FilePress guides live in `site/pages/` (`/install`, `/cli`, `/checks`, `/ollanet`, `/config`, `/ci`). The site has not been shipped.
+- Levels 1–4, passes, `known-advisories`, and the workspace advisory rollup are in the engine. `pnpm verify` covers them with fixtures and mocked HTTP.
 
 ### Not Started
 

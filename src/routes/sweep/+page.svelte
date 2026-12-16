@@ -6,7 +6,8 @@
   const store = getContext<SweepStore>("sweep");
   let mode = $state<"repo" | "workspace">("repo");
   let target = $state("");
-  let checks = $state("mechanical");
+  let level = $state("");
+  let passes = $state("");
   let endpoint = $state("");
   let model = $state("");
   let host = $state("");
@@ -45,7 +46,7 @@
     const res = await fetch("/api/sweep", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode, target, checks, endpoint, model, host, network }),
+      body: JSON.stringify({ mode, target, level, passes, endpoint, model, host, network }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) formError = body.error || "Could not start the scan";
@@ -64,7 +65,7 @@
   <div class="page-head">
     <div>
       <h2>Sweep</h2>
-      <p class="lede">Mechanical scans need no model. Judgment scans use an endpoint you choose, or a host ollanet can see. The scan does not write inside the target repo.</p>
+      <p class="lede">Leave level on Default for Level 2, which falls back to Level 1 when no model is found. An explicit level does not fall back. The scan does not write inside the target repo.</p>
     </div>
   </div>
   <form class="form-grid" onsubmit={start}>
@@ -74,8 +75,17 @@
     <label>Path
       <input bind:value={target} required placeholder="Z:\workspace\example" data-testid="sweep-target" />
     </label>
-    <label>Checks
-      <select bind:value={checks}><option value="mechanical">Mechanical only</option><option value="all">Mechanical and judgment</option><option value="judgment">Judgment only</option></select>
+    <label>Level
+      <select bind:value={level} data-testid="sweep-level">
+        <option value="">Default (Level 2)</option>
+        <option value="1">1 offline</option>
+        <option value="2">2 targeted</option>
+        <option value="3">3 audit</option>
+        <option value="4">4 architecture</option>
+      </select>
+    </label>
+    <label>Passes
+      <input bind:value={passes} placeholder="all, or deps,docs" data-testid="sweep-passes" />
     </label>
     <label>Host from ollanet
       <select onchange={applyServer}>

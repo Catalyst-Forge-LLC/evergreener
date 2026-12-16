@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runDepChecks } from "../engine/deps.mjs";
 import { runMechanical } from "../engine/mechanical.mjs";
 import { parseStage1 } from "../engine/evergreen.mjs";
 
@@ -26,6 +27,39 @@ describe("mechanical checks", () => {
     expect(ids).toContain("past-test-dates");
     expect(ids).toContain("verify-by");
     expect(findings.find((item) => item.check === "env-example-drift" && item.title.includes("NEW_KEY"))).toBeTruthy();
+  });
+
+  it("flags a legacy config, a dead agent path, and an EOL CI pin", () => {
+    const findings = runMechanical({
+      now,
+      files: [
+        { path: "package.json", text: '{\n  "engines": { "node": ">=20" },\n  "dependencies": { "request": "^2.88.2", "node-fetch": "^2.7.0" },\n  "scripts": { "test": "vitest" }\n}\n' },
+        { path: ".travis.yml", text: "language: node_js\n" },
+        { path: "AGENTS.md", text: "Run `pnpm missing` after reading `scripts/gone.sh`.\n" },
+        { path: ".github/workflows/ci.yml", text: "node-version: '18'\nuses: actions/checkout@v3\n" },
+      ],
+    });
+    const ids = findings.map((item) => item.check);
+    expect(ids).toContain("eol-runtime-ci");
+    expect(ids).toContain("legacy-tool-config");
+    expect(ids).toContain("agent-dead-refs");
+    expect(findings.find((item) => item.check === "eol-runtime-ci" && item.file.endsWith("ci.yml"))).toBeTruthy();
+  });
+
+  it("flags superseded packages and polyfills the runtime already ships", () => {
+    const findings = runDepChecks({
+      files: [{ path: "package.json", text: '{ "engines": { "node": "20" }, "dependencies": { "request": "2.88.2", "node-fetch": "2.7.0" } }\n' }],
+      enabled: new Set(["superseded-deps", "unneeded-polyfill"]),
+    });
+    expect(findings.map((item) => item.check).sort()).toEqual(["superseded-deps", "unneeded-polyfill"]);
+  });
+
+  it("leaves a supported open Node range alone", () => {
+    const findings = runMechanical({
+      now,
+      files: [{ path: "package.json", text: '{ "engines": { "node": ">=22" } }\n' }],
+    });
+    expect(findings.filter((item) => item.check === "eol-runtime-ci")).toEqual([]);
   });
 
   it("leaves a future verify-by annotation alone", () => {
