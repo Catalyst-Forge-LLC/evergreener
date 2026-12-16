@@ -14,6 +14,6 @@ pnpm evergreen-all -- --help
 
 The package name is `evergreener`. The commands are `evergreen` and `evergreen-all`. `evergreen-all` is named that way so it can sit beside BugSweeper's `sweep-all`.
 
-Publish is a separate step. This checkout does not publish itself.
+Publishing a release is a separate step. Install from this repository with the commands above, or from npm after a release is published.
 
 Next: [CLI](/cli) · [Checks](/checks)

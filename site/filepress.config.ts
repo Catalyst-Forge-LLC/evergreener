@@ -15,6 +15,9 @@ export default defineFilepressConfig({
     { label: "Home", href: "/" },
     { label: "Install", href: "/install" },
     { label: "CLI", href: "/cli" },
+    { label: "Checks", href: "/checks" },
+    { label: "Config", href: "/config" },
+    { label: "CI", href: "/ci" },
     { label: "GitHub", href: github, icon: "github" },
   ],
   footerLinks: [

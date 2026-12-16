@@ -16,6 +16,12 @@
     "evergreen": "./engine/evergreen.mjs",
     "evergreen-all": "./engine/evergreen-all.mjs"
   },
+  "files": [
+    "engine",
+    "build",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "localslip claim evergreener --port 5215 && vite dev --host 127.0.0.1",
     "build": "vite build",

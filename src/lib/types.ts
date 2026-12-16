@@ -1,5 +1,5 @@
 export type Severity = "high" | "medium" | "low" | "info";
-export type Lane = "mechanical" | "judgment" | "advisory";
+export type Lane = "mechanical" | "judgment" | "advisory" | "visibility";
 export type PassName = "deps" | "runtime" | "code" | "data" | "docs" | "agents" | "media" | "governance";
 export type Surface = PassName;
 export type Verdict = "confirmed" | "uncertain" | "rejected" | "unverified";

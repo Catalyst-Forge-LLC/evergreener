@@ -40,7 +40,7 @@ function asSurface(value: unknown): Surface {
 }
 
 function asLane(value: unknown): Lane {
-  if (value === "judgment" || value === "advisory" || value === "mechanical") return value;
+  if (value === "judgment" || value === "advisory" || value === "mechanical" || value === "visibility") return value;
   return "mechanical";
 }
 
@@ -64,7 +64,7 @@ function verdictOf(raw: Record<string, unknown>, lane: Lane): Verdict {
     const verdict = String((verification as Record<string, unknown>).verdict ?? "");
     if (verdict === "confirmed" || verdict === "uncertain" || verdict === "rejected") return verdict;
   }
-  return lane === "mechanical" ? "confirmed" : "unverified";
+  return lane === "mechanical" || lane === "visibility" ? "confirmed" : "unverified";
 }
 
 function findingsFromFile(repo: string, repoRoot: string | null, record: Record<string, unknown>, triage: TriageFile): Finding[] {
