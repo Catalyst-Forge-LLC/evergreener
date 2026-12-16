@@ -48,6 +48,7 @@ import {
   searchRepo,
 } from "./repo-tools.mjs";
 import { selectForModel } from "./triage.mjs";
+import { runPublicReadiness, parsePublicReadinessConfig, uncheckedPublicReadiness, SECRETS_NOTE } from "./public-readiness.mjs";
 import { runXFacts } from "./xfacts.mjs";
 
 const SEVERITIES = new Set(["high", "medium", "low"]);
@@ -57,7 +58,7 @@ const FENCE = "```";
 function usage(message) {
   if (message) console.error("error: " + message);
   console.error(
-    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--dry-run]",
+    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--going-public] [--history] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--dry-run]",
   );
   process.exit(2);
 }
@@ -72,6 +73,8 @@ function parseArgs(argv) {
     passes: null,
     only: [],
     network: false,
+    goingPublic: false,
+    history: false,
     since: null,
     untouchedFor: null,
     out: null,
@@ -104,6 +107,8 @@ function parseArgs(argv) {
       case "--pass": opts.passes = next(); break;
       case "--only-check": opts.only.push(next()); break;
       case "--network": opts.network = true; break;
+      case "--going-public": opts.goingPublic = true; break;
+      case "--history": opts.history = true; break;
       case "--since": opts.since = next(); break;
       case "--untouched-for": opts.untouchedFor = next(); break;
       case "--out": opts.out = next(); break;
@@ -393,6 +398,7 @@ function rank(severity) {
 function meetsFail(findings, floor) {
   return findings.some((finding) => {
     if (finding.lane === "advisory") return false;
+    if (finding.severity === "info") return false;
     const confirmed = finding.lane !== "judgment" || finding.verification?.verdict === "confirmed";
     if (!confirmed) return false;
     const severity = finding.verification?.verified_severity || finding.severity;
@@ -486,6 +492,19 @@ function renderReport(repoName, summary, findings) {
   section("Rejected", findings.filter((item) => item.verification?.verdict === "rejected"));
   if (summary.advisories?.checked === false) section("Advisories", []);
   else section("Advisories", findings.filter((item) => item.lane === "advisory" && item.change !== "resolved"));
+  const readiness = summary.public_readiness;
+  lines.push("## Public readiness", "");
+  lines.push(readiness?.secrets || SECRETS_NOTE, "");
+  if (!readiness?.checked) {
+    lines.push(readiness?.reason || "Not checked.", "");
+  } else {
+    if (readiness.history_note) lines.push(readiness.history_note, "");
+    const rows = findings.filter((item) => item.lane === "visibility" || item.check === "public-readiness");
+    if (!rows.length) lines.push("None.", "");
+    for (const row of rows) {
+      lines.push(`- **${row.severity}** \`${row.file}:${row.lines}\` ${row.title}`, `  ${row.evidence}`, "");
+    }
+  }
   if (!findings.length) {
     lines.push("No findings from the checks that ran.", "");
     const skipped = summary.run.checks_not_run?.slice(0, 12).map((item) => `${item.id} (${item.reason})`) || [];
@@ -558,6 +577,9 @@ export async function main(argv = process.argv.slice(2)) {
     if (block) usage(block);
   }
   if (opts.failOnAdvisory && !passes.includes("deps")) usage("--fail-on-advisory needs pass deps");
+  const readinessSettings = parsePublicReadinessConfig(config);
+  const goingPublic = opts.goingPublic || opts.only.includes("public-readiness") || readinessSettings.enabled;
+  if (opts.history && !goingPublic) usage("--history requires --going-public or public_readiness");
 
   const ignore = Array.isArray(config.ignore) ? config.ignore : [];
   const pinned = new Set((config.pinned ?? []).map((item) => item?.path).filter(Boolean));
@@ -663,6 +685,7 @@ export async function main(argv = process.argv.slice(2)) {
     only: opts.only,
     mechanical: stagesConfig.mechanical,
     judgment: stagesConfig.judgment && level >= 2,
+    goingPublic,
   });
   const enabled = new Set(plan.ran);
   const passStatus = passStatusMap({ level, passes, network: opts.network });
@@ -719,8 +742,23 @@ export async function main(argv = process.argv.slice(2)) {
     list.push(item);
     advisoryByFile.set(item.file, list);
   }
+  let publicReadiness = uncheckedPublicReadiness();
+  let readinessFindings = [];
+  if (plan.ran.includes("public-readiness")) {
+    const scanned = await runPublicReadiness({
+      files: limited,
+      config,
+      network: opts.network,
+      fetchImpl: opts.network ? globalThis.fetch : null,
+      repo,
+      history: opts.history,
+      pinned: [...pinned],
+    });
+    publicReadiness = scanned.block;
+    readinessFindings = scanned.findings;
+  }
   const offlineByFile = new Map();
-  for (const item of [...mechanical, ...depOffline, ...xfacts, ...networkFindings, ...depNetwork]) {
+  for (const item of [...mechanical, ...depOffline, ...xfacts, ...networkFindings, ...depNetwork, ...readinessFindings]) {
     if (item.lane !== "advisory" && passes.length && item.surface && !passes.includes(item.surface) && item.check !== "closed-todo" && item.check !== "verify-by") {
       /* by-file checks already filtered */
     }
@@ -742,9 +780,10 @@ export async function main(argv = process.argv.slice(2)) {
     const prior = opts.resume ? loadPrior(outDir, file.path) : null;
     const covered = resumeCovers(prior, file, level, passes);
     const mine = [...(offlineByFile.get(file.path) || []), ...(advisoryByFile.get(file.path) || [])];
+    const visibilityNow = (offlineByFile.get(file.path) || []).filter((item) => item.check === "public-readiness");
     if (covered) {
-      const kept = (prior.findings || []).filter((item) => item.lane !== "advisory" && item.check !== "known-advisories");
-      writeJson(path.join(outDir, "files", resultName(file.path)), { ...prior, level: prior.level, passes: prior.passes, findings: [...kept, ...(advisoryByFile.get(file.path) || [])] });
+      const kept = (prior.findings || []).filter((item) => item.lane !== "advisory" && item.check !== "known-advisories" && item.check !== "public-readiness");
+      writeJson(path.join(outDir, "files", resultName(file.path)), { ...prior, level: prior.level, passes: prior.passes, findings: [...kept, ...(advisoryByFile.get(file.path) || []), ...visibilityNow] });
       continue;
     }
     rescanned = true;
@@ -787,7 +826,12 @@ export async function main(argv = process.argv.slice(2)) {
         continue;
       }
     }
-    writeJson(path.join(outDir, "files", resultName(file.path)), fileRecord(file, [...mine, ...judgment], level, passes));
+    const withoutDup = mine.filter((item) => item.check !== "public-readiness");
+    writeJson(path.join(outDir, "files", resultName(file.path)), fileRecord(file, [...withoutDup, ...visibilityNow, ...judgment], level, passes));
+  }
+  const orphanReadiness = readinessFindings.filter((item) => !limited.some((file) => file.path === item.file));
+  if (orphanReadiness.length) {
+    writeJson(path.join(outDir, "files", resultName("(git history)")), fileRecord({ path: "(git history)", sha1: "", pass: "governance" }, orphanReadiness, level, passes));
   }
 
   if (!aborted && level >= 4 && modelOpts && stagesConfig.judgment && (rescanned || !(previousSummary?.run?.level >= 4 && previousSummary?.run?.stages?.architecture))) {
@@ -900,11 +944,12 @@ export async function main(argv = process.argv.slice(2)) {
     surfaces: totals.scores,
     run,
     advisories,
+    public_readiness: publicReadiness,
   };
   writeJson(path.join(outDir, "summary.json"), summary);
   fs.writeFileSync(path.join(outDir, "EVERGREEN.md"), renderReport(summary.repo, summary, written));
-  const counted = written.filter((item) => item.lane !== "advisory" && item.change !== "resolved" && (item.lane !== "judgment" || item.verification?.verdict === "confirmed")).length;
-  console.log(resultLine({ level, findingCount: counted, checksRan: plan.ran, advisories, passStatus }));
+  const counted = written.filter((item) => item.lane !== "advisory" && item.lane !== "visibility" && item.change !== "resolved" && (item.lane !== "judgment" || item.verification?.verdict === "confirmed")).length;
+  console.log(resultLine({ level, findingCount: counted, checksRan: plan.ran, advisories, passStatus, publicReadiness }));
   console.log(JSON.stringify({ out: outDir, eligible: summary.eligible, surfaces: summary.surfaces, label: run.label }));
   if (aborted) process.exit(3);
   if (opts.failOn && meetsFail(written, opts.failOn)) process.exit(4);

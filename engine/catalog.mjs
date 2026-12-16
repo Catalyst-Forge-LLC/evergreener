@@ -45,6 +45,7 @@ export const CHECKS = [
   { id: "archived-deps", lane: "network", pass: "deps", level: 1, network: true },
   { id: "outdated-deps", lane: "network", pass: "deps", level: 1, network: true },
   { id: "known-advisories", lane: "advisory", pass: "deps", level: 1, network: true },
+  { id: "public-readiness", lane: "visibility", pass: "governance", level: 1, optIn: true },
   { id: "temporal-copy", lane: "judgment", passes: ["docs", "agents"], level: 2 },
   { id: "factual-drift", lane: "judgment", pass: "docs", level: 2 },
   { id: "docs-code-drift", lane: "judgment", pass: "docs", level: 2 },
@@ -122,6 +123,10 @@ export function checkById(id) {
 export function onlyCheckBlock(id, { level, passes, network }) {
   const check = checkById(id);
   if (!check) return "unknown check " + id;
+  if (check.optIn) {
+    if (check.level > level) return `--only-check ${id} needs level ${check.level} (${LEVEL_NAMES[check.level]})`;
+    return null;
+  }
   if (check.level > level) return `--only-check ${id} needs level ${check.level} (${LEVEL_NAMES[check.level]})`;
   if (!check.byFile && !ownersOf(check).some((pass) => passes.includes(pass))) {
     return `--only-check ${id} needs pass ${ownersOf(check).join(" or ")}`;
@@ -153,7 +158,7 @@ export function passStatusMap({ level, passes, network }) {
       status[pass] = "not-requested";
       continue;
     }
-    const owned = CHECKS.filter((check) => !check.byFile && ownersOf(check).includes(pass));
+    const owned = CHECKS.filter((check) => !check.optIn && !check.byFile && ownersOf(check).includes(pass));
     const runnable = owned.filter((check) => check.level <= level);
     if (!runnable.length) {
       status[pass] = "none";
@@ -170,14 +175,18 @@ export function passStatusMap({ level, passes, network }) {
   return status;
 }
 
-export function selectChecks({ level, passes, network, only = null, mechanical = true, judgment = true }) {
+export function selectChecks({ level, passes, network, only = null, mechanical = true, judgment = true, goingPublic = false }) {
   const selected = new Set(passes);
   const ran = [];
   const notRun = [];
   const onlySet = only?.length ? new Set(only) : null;
   for (const check of CHECKS) {
     let reason = null;
-    if (onlySet && !onlySet.has(check.id)) reason = "not requested by --only-check";
+    if (check.optIn) {
+      const asked = goingPublic || (onlySet && onlySet.has(check.id));
+      if (!asked) reason = "not requested (pass --going-public or set public_readiness)";
+      else if (check.level > level) reason = `needs level ${check.level}`;
+    } else if (onlySet && !onlySet.has(check.id)) reason = "not requested by --only-check";
     else if (check.byFile && selected.size === 0) reason = "no pass selected";
     else if (!check.byFile && !ownersOf(check).some((pass) => selected.has(pass))) reason = `pass ${ownersOf(check)[0]} not requested`;
     else if (check.level > level) reason = `needs level ${check.level}`;
@@ -230,7 +239,7 @@ export function countsFreshness(findings, passStatus, minConfidence) {
   let rejected = 0;
   let unverified = 0;
   for (const finding of findings) {
-    if (finding.lane === "advisory" || finding.severity === "info") continue;
+    if (finding.lane === "advisory" || finding.lane === "visibility" || finding.severity === "info") continue;
     if (!shown(finding, minConfidence)) continue;
     if (finding.lane === "judgment") {
       const verdict = finding.verification?.verdict;
@@ -272,7 +281,7 @@ export function buildLabel({ level, requested, fallback, network, passes, passSt
   return bits.join(" ").replace(/\s+/g, " ").trim();
 }
 
-export function resultLine({ level, findingCount, checksRan, advisories, passStatus }) {
+export function resultLine({ level, findingCount, checksRan, advisories, passStatus, publicReadiness = null }) {
   const head = findingCount ? `${findingCount} findings at Level ${level}.` : `No findings at Level ${level}.`;
   const ran = `${checksRan.length} of ${CHECKS.length} checks ran.`;
   let adv = "";
@@ -282,12 +291,18 @@ export function resultLine({ level, findingCount, checksRan, advisories, passSta
     const total = advisories.counts?.total ?? 0;
     adv = `Advisories checked: ${total}.`;
   }
+  let ready = "";
+  if (publicReadiness?.checked) {
+    const counts = publicReadiness.counts || {};
+    const actionable = (counts.high || 0) + (counts.medium || 0) + (counts.low || 0);
+    ready = `Public readiness: ${actionable} findings, ${counts.info || 0} info. Secrets were not scanned.`;
+  }
   const not = [];
   if (level < 2) not.push("judgment checks (needs Level 2)");
   for (const pass of PASSES) {
     if (passStatus[pass] === "none") not.push(`${pass} pass`);
   }
-  return [head, ran, adv, not.length ? `Not examined: ${not.join(", ")}.` : ""].filter(Boolean).join(" ");
+  return [head, ran, adv, ready, not.length ? `Not examined: ${not.join(", ")}.` : ""].filter(Boolean).join(" ");
 }
 
 export const NO_MODEL_WARNING =

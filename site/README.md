@@ -14,10 +14,10 @@ pnpm build
 
 ## Deploy
 
-The ship command is ready. The Pages project and the domain were not created from this repo.
+The ship command is ready. `evergreener.dev` is registered on Cloudflare. The Pages project is not created yet.
 
 ```bash
 pnpm ship
 ```
 
-From the app repository, `pnpm ship` runs that same site command. The public domain is **evergreener.dev**. Confirm the Cloudflare account and that the Pages project `evergreener` exists before the first ship.
+From the app repository, `pnpm ship` runs that same site command. The public domain is **evergreener.dev**. The domain is registered on Cloudflare. Do not ship until the Pages project `evergreener` exists and the operator asks.

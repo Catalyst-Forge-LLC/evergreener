@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Evergreener placeholder mark">
+  <rect width="32" height="32" rx="6" fill="#10241c"/>
+  <path fill="#3d8f62" d="M16 3 24.5 13H7.5z"/>
+  <path fill="#2f7a52" d="M16 8 26.5 20H5.5z"/>
+  <path fill="#246846" d="M16 14 28 27H4z"/>
+  <rect x="14" y="25" width="4" height="5" rx="0.5" fill="#c4a574"/>
+</svg>
