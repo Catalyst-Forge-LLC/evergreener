@@ -34,18 +34,39 @@ export function describeModel(model) {
   };
 }
 
+function nonChatName(name) {
+  const value = String(name || "").toLowerCase();
+  if (!value) return true;
+  if (/(embed|rerank|whisper|tts|text-to-speech|speech-to-text|bark|xtts|piper)/.test(value)) return true;
+  if (value.includes("macos-say")) return true;
+  return /(^|[:/_.-])(say|audio)([:/_.-]|$)/.test(value);
+}
+
+/** True when capability metadata names tool calling. Null means the scan did not say. */
+export function toolSupport(info) {
+  const caps = info?.capabilities || [];
+  if (caps.some((item) => /tool/.test(item))) return true;
+  return null;
+}
+
 export function ineligibleModel(info) {
   const name = String(info?.name || "").toLowerCase();
-  if (!name) return true;
-  if (name.includes("embed") || name.includes("rerank")) return true;
+  if (!name || nonChatName(name)) return true;
   const caps = info?.capabilities || [];
   if (!caps.length) return false;
   const chat = caps.some((item) => /chat|completion|instruct|tool/.test(item));
   const embedding = caps.some((item) => /embed|rerank/.test(item));
   const visionOnly = caps.some((item) => item === "vision" || item.endsWith("/vision")) && !chat;
+  const audioOnly = caps.some((item) => /audio|tts|speech|whisper/.test(item)) && !chat;
   if (embedding && !chat) return true;
-  if (visionOnly) return true;
+  if (visionOnly || audioOnly) return true;
   return false;
+}
+
+/** A 400 that means this model cannot run the skeptic tool loop. */
+export function modelRejectsTools(status, text) {
+  if (Number(status) !== 400) return false;
+  return /does not support tools|do not support tools|doesn'?t support tools|tools? (?:are |is )?not supported|tool calling is not supported/i.test(String(text || ""));
 }
 
 function preferMatch(name, pref) {
@@ -74,6 +95,7 @@ function hostMatches(server, host) {
 
 function rankRow(row, configuredHost) {
   let score = 0;
+  if (toolSupport(row.info) === true) score += 10_000_000;
   if (/chat|instruct/i.test(row.info.name)) score += 1_000_000;
   if (configuredHost && hostMatches(row.server, configuredHost)) score += 100_000;
   else if (!configuredHost && row.server?.source === "config" && !row.server?.self) score += 10_000;
@@ -88,6 +110,7 @@ function toChoice(row) {
     model: row.info.name,
     backend,
     hostname: row.server.hostname || row.server.dnsName || "",
+    tools: toolSupport(row.info),
   };
 }
 
@@ -105,30 +128,59 @@ function modelRows(servers) {
 }
 
 /**
- * Pick a chat model. Never selects embedding, rerank, or vision-only models
- * unless `explicit` names one. `prefer` is tried in order. Otherwise chat or
- * instruct names win, then a configured remote host, then a larger context.
- */
-/**
+ * Rank chat models. Skips embedding, rerank, vision-only, audio, and TTS names
+ * unless `explicit` names one. Tool-capable metadata ranks first, then `prefer`,
+ * chat or instruct names, a configured remote host, and a larger context.
  * @param {Array<{ endpoint?: string, hostname?: string, dnsName?: string, name?: string, backend?: string, self?: boolean, source?: string, models?: Array<string | { name?: string, id?: string, context?: number, context_length?: number, capabilities?: string[] }>, modelInfo?: Array<{ name: string, context?: number, capabilities?: string[] }> }>} servers
- * @param {{ prefer?: string[], configuredHost?: string | null, explicit?: string | null }} [options]
+ * @param {{ prefer?: string[], configuredHost?: string | null, explicit?: string | null, exclude?: string[] }} [options]
  */
-export function chooseModel(servers, { prefer = [], configuredHost = null, explicit = null } = {}) {
-  const rows = modelRows(servers);
+export function rankModels(servers, { prefer = [], configuredHost = null, explicit = null, exclude = [] } = {}) {
+  const blocked = new Set((Array.isArray(exclude) ? exclude : []).map((item) => String(item || "").toLowerCase()).filter(Boolean));
+  const rows = modelRows(servers).filter((row) => !blocked.has(String(row.info.name || "").toLowerCase()));
   if (explicit) {
     const named = rows.find((row) => row.info.name === explicit);
-    return named ? toChoice(named) : null;
+    return named ? [toChoice(named)] : [];
   }
   const eligible = rows.filter((row) => !ineligibleModel(row.info));
+  const byRank = (list) => list.slice().sort((a, b) => rankRow(b, configuredHost) - rankRow(a, configuredHost));
   const list = (Array.isArray(prefer) ? prefer : []).map((item) => String(item || "").trim()).filter(Boolean);
+  const preferred = [];
+  const used = new Set();
   for (const pref of list) {
-    const hits = eligible.filter((row) => preferMatch(row.info.name, pref));
-    if (!hits.length) continue;
-    hits.sort((a, b) => rankRow(b, configuredHost) - rankRow(a, configuredHost));
-    return toChoice(hits[0]);
+    for (const row of byRank(eligible.filter((row) => preferMatch(row.info.name, pref) && !used.has(row)))) {
+      used.add(row);
+      preferred.push(row);
+    }
   }
-  eligible.sort((a, b) => rankRow(b, configuredHost) - rankRow(a, configuredHost));
-  return eligible[0] ? toChoice(eligible[0]) : null;
+  const rest = byRank(eligible.filter((row) => !used.has(row)));
+  return [...preferred, ...rest].map(toChoice);
+}
+
+export function chooseModel(servers, options) {
+  return rankModels(servers, options)[0] || null;
+}
+
+/**
+ * Pick a model for a tool-calling run. Metadata that names tools wins without a
+ * probe. Otherwise `probe(choice)` must resolve true before that model is used.
+ * An explicit name is returned as-is.
+ * @param {Array<object>} servers
+ * @param {{ prefer?: string[], configuredHost?: string | null, explicit?: string | null, exclude?: string[], probeLimit?: number }} [options]
+ * @param {((choice: { model: string, endpoint?: string, backend?: string, tools?: boolean | null }) => Promise<boolean> | boolean) | null} [probe]
+ */
+export async function selectToolModel(servers, options = {}, probe = null) {
+  const ranked = rankModels(servers, options);
+  if (options.explicit) return ranked[0] || null;
+  if (!probe) return ranked[0] || null;
+  const limit = Number(options.probeLimit) > 0 ? Number(options.probeLimit) : 4;
+  let tried = 0;
+  for (const choice of ranked) {
+    if (choice.tools === true) return choice;
+    if (tried >= limit) break;
+    tried += 1;
+    if (await probe(choice)) return choice;
+  }
+  return null;
 }
 
 function sortModels(infos) {
@@ -479,6 +531,14 @@ async function scanLoaded(loaded) {
 }
 
 export async function discoverModels(options = {}) {
+  if (options.skip || process.env.EVERGREEN_SKIP_OLLANET === "1") {
+    return {
+      available: false,
+      method: null,
+      servers: [],
+      error: "ollanet is not installed. Pass an endpoint instead.",
+    };
+  }
   let loaded;
   try {
     loaded = await loadOllanet(options);

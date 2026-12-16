@@ -12,7 +12,7 @@ order: 5
 
 `xfacts.expect` opts a repo into a missing-label notice. `xfacts.generated_max_age_days` changes how old `APP_FACTS.md` `generated.date` may be before it is stale. The default is 180. The notice is severity info and does not change the freshness score.
 
-`model.prefer` is a list of model names or prefixes. Discovery skips embedding, rerank, and vision-only models, then prefers that list, chat or instruct names, the remote host in `model.host`, and a larger context. `model.tool_rounds` is how many skeptic tool rounds to allow. The default is 8. The last round asks for a JSON verdict and does not offer tools. `ollanet.path`, or the `EVERGREEN_OLLANET` environment variable, selects an ollanet module or the `ollanet` command. `evergreen models` reports which method it used: `import`, `global`, `cli`, or `override`.
+`model.prefer` is a list of model names or prefixes. Discovery skips embedding, rerank, vision-only, and non-chat models such as text-to-speech. It ranks a model whose capabilities include tools ahead of the others, then that list, chat or instruct names, the remote host in `model.host`, and a larger context. A candidate that rejects tool calls is skipped for the next one. `model.tool_rounds` is how many skeptic tool rounds to allow. The default is 8. The last round asks for a JSON verdict and does not offer tools. `ollanet.path`, or the `EVERGREEN_OLLANET` environment variable, selects an ollanet module or the `ollanet` command. `evergreen models` reports which method it used: `import`, `global`, `cli`, or `override`.
 
 ```json
 {

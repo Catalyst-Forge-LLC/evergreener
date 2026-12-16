@@ -31,7 +31,7 @@ import { passFor } from "./classify.mjs";
 import { runDepChecks, runDepNetwork } from "./deps.mjs";
 import { buildRepoFacts } from "./facts.mjs";
 import { refreshEolTables, runMechanical, runNetworkChecks } from "./mechanical.mjs";
-import { chooseModel, discoverModels, resolveHost } from "./ollanet-bridge.mjs";
+import { discoverModels, modelRejectsTools, resolveHost, selectToolModel } from "./ollanet-bridge.mjs";
 import { resolveCacheDir } from "./osv.mjs";
 import {
   JailError,
@@ -633,17 +633,52 @@ function preferList(config) {
   return raw.filter((item) => typeof item === "string" && item.trim());
 }
 
+async function probeTools(choice, timeoutMs) {
+  const url = chatCompletionsUrl(choice.endpoint, choice.backend);
+  const body = {
+    model: choice.model,
+    messages: [{ role: "user", content: "Reply with ok." }],
+    temperature: 0,
+    max_tokens: 1,
+    tools: [{ type: "function", function: { name: "noop", description: "No-op", parameters: { type: "object", properties: {} } } }],
+  };
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs || 120000),
+    });
+    const text = await res.text();
+    if (modelRejectsTools(res.status, text)) return false;
+    if (!res.ok && res.status >= 500) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function probeFor(opts) {
+  if (opts.model) return null;
+  return async (choice) => {
+    const ok = await probeTools(choice, opts.timeoutMs);
+    if (!ok) console.error("warning: " + choice.model + " does not support tool calls; trying another model.");
+    return ok;
+  };
+}
+
 async function resolveModel(opts, config) {
   const discovery = ollanetOptions(config);
   const prefer = preferList(config);
   const configuredHost = opts.host || config.model?.host || null;
+  const probe = probeFor(opts);
   if (opts.endpoint && opts.model) return { endpoint: opts.endpoint, model: opts.model, backend: /\/v1$/i.test(opts.endpoint) ? "openai" : "ollama" };
   const found = await discoverModels(discovery);
   const servers = found.servers || [];
   if (opts.endpoint && !opts.model) {
     const endpoint = opts.endpoint.replace(/\/+$/, "");
     const match = servers.find((server) => String(server.endpoint || "").replace(/\/+$/, "") === endpoint);
-    const choice = chooseModel(match ? [match] : [], { prefer, configuredHost });
+    const choice = await selectToolModel(match ? [match] : [], { prefer, configuredHost }, probe);
     if (choice) return { ...choice, endpoint: opts.endpoint, backend: /\/v1$/i.test(opts.endpoint) ? "openai" : choice.backend };
   }
   if (configuredHost && !opts.endpoint) {
@@ -651,7 +686,7 @@ async function resolveModel(opts, config) {
       const host = await resolveHost(configuredHost, discovery);
       const onHost = servers.filter((server) => server.endpoint === host.endpoint || hostMatchesName(server, host.name));
       const pool = onHost.length ? onHost : [{ endpoint: host.endpoint, backend: host.backend, hostname: host.name, self: false, source: "config", models: [] }];
-      const choice = chooseModel(pool, { prefer, configuredHost, explicit: opts.model || null });
+      const choice = await selectToolModel(pool, { prefer, configuredHost, explicit: opts.model || null }, probe);
       if (choice) return { ...choice, endpoint: host.endpoint, backend: host.backend };
       const named = opts.model || config.model?.name;
       if (named) return { endpoint: host.endpoint, model: named, backend: host.backend };
@@ -659,7 +694,7 @@ async function resolveModel(opts, config) {
       if (opts.host) throw err;
     }
   }
-  const choice = chooseModel(servers, { prefer, configuredHost, explicit: opts.model || null });
+  const choice = await selectToolModel(servers, { prefer, configuredHost, explicit: opts.model || null }, probe);
   if (choice) return choice;
   const named = opts.model || config.model?.name;
   const hostServer = servers.find((server) => server.models?.length) || servers[0];
