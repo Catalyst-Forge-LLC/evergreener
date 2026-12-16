@@ -38,6 +38,7 @@ export function buildRepoFacts({ files, dates = {}, now = new Date(), level = 1,
   if (filePath) lines.push("Recent commit: " + (dates[filePath] ? String(dates[filePath]).slice(0, 10) : "unknown"));
   const runtimes = [];
   const deps = [];
+  const named = [];
   const frameworks = [];
   const byPath = new Map(files.map((file) => [file.path, file]));
 
@@ -50,7 +51,10 @@ export function buildRepoFacts({ files, dates = {}, now = new Date(), level = 1,
       }
     }
     for (const [section, scope] of [["dependencies", "runtime"], ["devDependencies", "dev"], ["optionalDependencies", "runtime"]]) {
-      for (const [name, version] of depEntries(json?.[section])) deps.push(`npm ${name} ${version} (${scope}, declared)`);
+      for (const [name, version] of depEntries(json?.[section])) {
+        deps.push(`npm ${name} ${version} (${scope}, declared)`);
+        named.push({ name, version });
+      }
     }
   }
   for (const name of [".nvmrc", ".node-version", ".python-version", ".ruby-version"]) {
@@ -87,6 +91,7 @@ export function buildRepoFacts({ files, dates = {}, now = new Date(), level = 1,
     if (go) runtimes.push(`go directive: ${go[1]}`);
     for (const match of gomod.text.matchAll(/^\s*([A-Za-z0-9./_-]+)\s+v([0-9][^\s]*)/gm)) {
       deps.push(`Go ${match[1]} v${match[2]} (declared)`);
+      named.push({ name: match[1], version: match[2] });
     }
   }
   for (const file of files) {
@@ -94,7 +99,10 @@ export function buildRepoFacts({ files, dates = {}, now = new Date(), level = 1,
     if (file.path.endsWith("requirements.txt") || /requirements.*\.txt$/.test(file.path)) {
       for (const line of file.text.split(/\r?\n/)) {
         const match = line.match(/^([A-Za-z0-9_.-]+)\s*==\s*([^\s#]+)/);
-        if (match) deps.push(`PyPI ${match[1]} ${match[2]} (declared)`);
+        if (match) {
+          deps.push(`PyPI ${match[1]} ${match[2]} (declared)`);
+          named.push({ name: match[1], version: match[2] });
+        }
       }
     }
   }
@@ -103,21 +111,20 @@ export function buildRepoFacts({ files, dates = {}, now = new Date(), level = 1,
     for (const file of files) {
       if (!isLockfile(file.path)) continue;
       const resolved = resolvedVersions(file).slice(0, 80);
-      for (const item of resolved) deps.push(`${item.ecosystem} ${item.name} ${item.version} (resolved, ${file.path})`);
+      for (const item of resolved) {
+        deps.push(`${item.ecosystem} ${item.name} ${item.version} (resolved, ${file.path})`);
+        named.push({ name: item.name, version: item.version });
+      }
     }
   }
 
   const seenFramework = new Set();
-  for (const line of deps) {
-    for (const name of FRAMEWORKS) {
-      if (seenFramework.has(name)) continue;
-      const match = line.match(new RegExp("\\b" + name.replace("/", "\\/") + "\\s+(\\S+)"));
-      if (!match) continue;
-      const major = majorOf(match[1]);
-      if (!major) continue;
-      seenFramework.add(name);
-      frameworks.push(`${name} ${major}`);
-    }
+  for (const entry of named) {
+    if (seenFramework.has(entry.name) || !FRAMEWORKS.includes(entry.name)) continue;
+    const major = majorOf(entry.version);
+    if (!major) continue;
+    seenFramework.add(entry.name);
+    frameworks.push(`${entry.name} ${major}`);
   }
 
   if (runtimes.length) {

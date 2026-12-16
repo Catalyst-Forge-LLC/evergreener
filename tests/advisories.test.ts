@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyBaseline, scanAdvisories } from "../engine/advisories.mjs";
+import { listUntrackedLockfiles } from "../engine/repo-tools.mjs";
 import { parseNpmLock, parsePnpmLock } from "../engine/lockfiles.mjs";
 import { queryOsv } from "../engine/osv.mjs";
 
@@ -152,6 +153,40 @@ describe("advisory scan", () => {
     applyBaseline(next, block);
     expect(next.changes.resolved).toBe(1);
     expect(next.items.find((item: { change?: string; package?: string }) => item.change === "resolved")?.package).toBe("undici");
+  });
+});
+
+describe("vendored lockfiles", () => {
+  it("leaves node_modules and vendor lockfiles out of not_scanned", async () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "evergreener-vendor-"));
+    dirs.push(parent);
+    const repo = path.join(parent, "grove");
+    fs.mkdirSync(path.join(repo, "site", "node_modules", ".pnpm", "pkg"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "vendor"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "extra"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".gitignore"), "node_modules/\nvendor/\n");
+    fs.writeFileSync(path.join(repo, "package.json"), "{}\n");
+    fs.writeFileSync(path.join(repo, "site", "node_modules", ".pnpm", "pkg", "yarn.lock"), "# yarn lockfile v1\n");
+    fs.writeFileSync(path.join(repo, "vendor", "yarn.lock"), "# yarn lockfile v1\n");
+    fs.writeFileSync(path.join(repo, "extra", "yarn.lock"), "# yarn lockfile v1\n");
+    spawnSync("git", ["init"], { cwd: repo });
+    spawnSync("git", ["add", "package.json", ".gitignore"], { cwd: repo });
+    const listed = listUntrackedLockfiles(repo).map((item) => item.path);
+    expect(listed).toContain("extra/yarn.lock");
+    expect(listed.some((item) => item.includes("node_modules") || item.startsWith("vendor/"))).toBe(false);
+
+    let fetched = false;
+    const block = await scanAdvisories({
+      files: [{ path: "site/node_modules/.pnpm/pkg/yarn.lock", text: "# yarn lockfile v1\n" }],
+      untracked: [{ path: "vendor/yarn.lock", reason: "untracked: gitignored" }],
+      fetchImpl: async () => {
+        fetched = true;
+        throw new Error("network");
+      },
+      noCache: true,
+    });
+    expect(fetched).toBe(false);
+    expect(block.not_scanned).toEqual([]);
   });
 });
 

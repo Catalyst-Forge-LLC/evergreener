@@ -11,7 +11,7 @@ import { lockfileNames } from "./lockfiles.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const evergreen = path.join(here, "evergreen.mjs");
 const LOCKS = new Set(lockfileNames());
-const SKIP_DIRS = new Set(["node_modules", ".git", "runs"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "runs", "vendor", "third_party", "third-party", "bower_components"]);
 
 function usage(message) {
   if (message) console.error("error: " + message);

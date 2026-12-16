@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runDepChecks } from "../engine/deps.mjs";
 import { runMechanical } from "../engine/mechanical.mjs";
-import { parseStage1 } from "../engine/evergreen.mjs";
+import { extractJson, parseStage1, stage1System } from "../engine/evergreen.mjs";
 
 const now = new Date("2026-12-12T12:00:00Z");
 
@@ -86,5 +86,60 @@ describe("stage 1 parser", () => {
 
   it("rejects prose", () => {
     expect(() => parseStage1("here are some thoughts")).toThrow(/JSON/);
+  });
+
+  it("pulls a JSON object out of prose", () => {
+    const parsed = extractJson('Now I have the file. {"findings":[]}');
+    expect(parsed).toEqual({ findings: [] });
+  });
+
+  it("keeps the stage 1 system prompt a single string", () => {
+    const prompt = stage1System(["temporal-copy", "xfacts-prose"]);
+    expect(typeof prompt).toBe("string");
+    expect(prompt).toContain("xfacts-prose");
+    expect(prompt).toContain("inputs_fingerprint");
+    expect(Array.isArray(stage1System(["temporal-copy"]))).toBe(false);
+  });
+});
+
+describe("agent-dead-refs", () => {
+  it("keeps real misses and drops the local-run false positives", () => {
+    const template = '`${rel}` is named in ${file.path} and is not a tracked file.';
+    const files = [
+      { path: "package.json", text: JSON.stringify({ scripts: { test: "vitest", build: "vite build" } }) },
+      { path: "README.md", text: "hello\n" },
+      { path: "site/index.html", text: "<p>site</p>\n" },
+      { path: "appledger/profiles/forgetrail.yaml", text: "profile: forgetrail\n" },
+      { path: ".cursor/rules/forgetrail-phase-status.mdc", text: "phase\n" },
+      { path: "engine/mechanical.mjs", text: template + "\n" },
+      {
+        path: ".cursor/rules/example.mdc",
+        text: [
+          "See `README.md` and `forgetrail-phase-status.mdc`.",
+          "Directories `site/` and `appledger/`.",
+          "Bind `127.0.0.1` and `my-macbook:8000` and version `1.2.3`.",
+          "Output lives in `runs/report.json`.",
+          "Do not run `npm publish`, `pnpm publish`, or `yarn npm publish`.",
+          "The npm package is public. Use pnpm package in prose.",
+          "Run `pnpm build` after `pnpm missing-script`.",
+          "The guide `docs/gone.md` moved.",
+          "If a legacy `docs/maybe.md` exists, leave it.",
+          "Write `runs/` output `.generated.json` beside the report.",
+          template,
+        ].join("\n"),
+      },
+      { path: "tests/AGENTS.md", text: "See `docs/not-real.md` and run `pnpm not-a-test-script`.\n" },
+      { path: "fixtures/demo-runs/AGENTS.md", text: "See `docs/also-gone.md`.\n" },
+    ];
+    const findings = runMechanical({
+      files,
+      only: new Set(["agent-dead-refs"]),
+      isIgnored: (rel: string) => rel === "runs" || rel.startsWith("runs/"),
+    });
+    const evidence = findings.map((item) => item.evidence);
+    expect(evidence).toEqual([
+      expect.stringContaining("`missing-script`"),
+      expect.stringContaining("`docs/gone.md`"),
+    ]);
   });
 });

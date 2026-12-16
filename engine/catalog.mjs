@@ -219,6 +219,7 @@ function shown(finding, minConfidence) {
 }
 
 export function countsFreshness(findings, passStatus, minConfidence) {
+  /** @type {Record<string, number | null>} */
   const scores = {};
   for (const pass of PASSES) {
     const status = passStatus[pass];
@@ -255,7 +256,9 @@ export function countsFreshness(findings, passStatus, minConfidence) {
 export function buildLabel({ level, requested, fallback, network, passes, passStatus, advisoryClause = "" }) {
   const head = fallback
     ? `Level ${level} (fell back from ${requested}: ${fallback})`
-    : `Level ${level} (${LEVEL_NAMES[level]})`;
+    : level === 1 && network
+      ? "Level 1 (mechanical)"
+      : `Level ${level} (${LEVEL_NAMES[level]})`;
   const passNote = passes.length === PASSES.length ? "" : `, pass ${passes.join(", ")}`;
   const net = network ? "network on" : "network off";
   const notExamined = [];

@@ -31,7 +31,7 @@ import { passFor } from "./classify.mjs";
 import { runDepChecks, runDepNetwork } from "./deps.mjs";
 import { buildRepoFacts } from "./facts.mjs";
 import { refreshEolTables, runMechanical, runNetworkChecks } from "./mechanical.mjs";
-import { discoverModels, resolveHost } from "./ollanet-bridge.mjs";
+import { chooseModel, discoverModels, resolveHost } from "./ollanet-bridge.mjs";
 import { resolveCacheDir } from "./osv.mjs";
 import {
   JailError,
@@ -39,6 +39,7 @@ import {
   commitDates,
   gitBlame,
   gitLog,
+  ignoreChecker,
   isInside,
   isSecretPath,
   listTracked,
@@ -57,7 +58,7 @@ const FENCE = "```";
 function usage(message) {
   if (message) console.error("error: " + message);
   console.error(
-    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--dry-run]",
+    "usage: evergreen <repo> [--level <1-4|name>] [--pass <list>] [--endpoint <url>] [--host <target>] [--model <name>] [--only-check <id>] [--network] [--since <ref|date>] [--untouched-for <N>d] [--out <dir>] [--resume] [--limit <N>] [--min-confidence 0.65] [--verify|--no-verify] [--double-check|--no-double-check] [--fail-on high|medium|low] [--fail-on-advisory low|moderate|high|critical] [--baseline <dir>] [--no-cache] [--cache-ttl <duration>] [--timeout <ms>] [--max-tokens <N>] [--tool-rounds <N>] [--dry-run]",
   );
   process.exit(2);
 }
@@ -89,6 +90,7 @@ function parseArgs(argv) {
     dryRun: false,
     timeoutMs: 120000,
     maxTokens: 2048,
+    toolRounds: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -122,6 +124,7 @@ function parseArgs(argv) {
       case "--dry-run": opts.dryRun = true; break;
       case "--timeout": opts.timeoutMs = Number(next()); break;
       case "--max-tokens": opts.maxTokens = Number(next()); break;
+      case "--tool-rounds": opts.toolRounds = Number(next()); break;
       case "-h":
       case "--help":
         usage();
@@ -153,6 +156,7 @@ function parseArgs(argv) {
   if (opts.failOnAdvisory && !opts.network) usage("--fail-on-advisory needs --network");
   if (opts.untouchedFor && !/^\d+d$/.test(opts.untouchedFor)) usage("--untouched-for must look like 180d");
   if (opts.cacheTtl != null && parseDuration(opts.cacheTtl) == null) usage("--cache-ttl must look like 6h, 24h, or 7d");
+  if (opts.toolRounds != null && !(opts.toolRounds >= 1)) usage("--tool-rounds must be >= 1");
   if (opts.endpoint) opts.endpoint = opts.endpoint.replace(/\/+$/, "");
   return opts;
 }
@@ -197,14 +201,54 @@ function stripFences(raw) {
   return text;
 }
 
-export function parseStage1(raw, allowed = null) {
+export function extractJson(raw) {
   const text = stripFences(raw);
-  let obj;
+  if (!text) return null;
   try {
-    obj = JSON.parse(text);
-  } catch (err) {
-    throw new Error("stage 1 did not return JSON: " + err.message);
+    return JSON.parse(text);
+  } catch {
+    /* prose may wrap a JSON object */
   }
+  const fence = text.match(/```(?:json)?[ \t]*\r?\n?([\s\S]*?)```/i);
+  if (fence) {
+    try {
+      return JSON.parse(fence[1].trim());
+    } catch {
+      /* fall through to the first object */
+    }
+  }
+  const start = text.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export function parseStage1(raw, allowed = null) {
+  const obj = extractJson(raw);
+  if (!obj) throw new Error("stage 1 did not return JSON");
   if (!obj || typeof obj !== "object" || !Array.isArray(obj.findings)) {
     throw new Error("stage 1 JSON must be {\"findings\":[]}");
   }
@@ -254,8 +298,8 @@ function numberLines(text) {
   return lines.map((line, i) => String(i + 1).padStart(width, " ") + ": " + line).join("\n");
 }
 
-function stage1System(ids) {
-  return [
+export function stage1System(ids) {
+  const lines = [
     "You judge whether ONE numbered file is stale. The repo-facts block is ground truth. Do not invent dates or versions.",
     "Respond with STRICT JSON only. Shape:",
     `{"findings":[{"check":"${ids.join("|")}","severity":"high|medium|low","lines":"12","title":"...","evidence":"quote the stale text","suggested_update":"what to refresh","confidence":0.8}]}`,
@@ -301,17 +345,86 @@ function runTool(repo, tracked, call) {
   }
 }
 
-async function complete(opts, messages, tools) {
-  const url = chatCompletionsUrl(opts.endpoint, opts.backend);
-  const body = { model: opts.model, messages, temperature: 0, max_tokens: opts.maxTokens };
-  if (tools) body.tools = tools;
+const FILE_CHAR_BUDGET = 12000;
+const SKEPTIC_SYSTEM = [
+  "You are a skeptic. Confirm a staleness finding only after a tool result supports it.",
+  "Call read_file, search_repo, git_log, or git_blame, then stop.",
+  "When you have the evidence, do not call any more tools. Reply with one JSON object and no other text:",
+  '{"verdict":"confirmed|uncertain|rejected","severity":"high|medium|low","reason":"...","trigger":"the concrete evidence"}',
+  "confirmed means the quote is still in the file and is stale. rejected means it is missing or not stale. uncertain means you cannot tell.",
+].join("\n");
+const VERDICT_REPAIR = "Repair. Reply with one JSON object only: {\"verdict\":\"confirmed|uncertain|rejected\",\"severity\":\"high|medium|low\",\"reason\":\"...\",\"trigger\":\"the concrete evidence\"}. No prose.";
+
+function contentString(content) {
+  if (typeof content === "string") return content;
+  if (content == null) return "";
+  if (Array.isArray(content)) return content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("\n");
+  return String(content);
+}
+
+function normalizeMessages(messages) {
+  return messages.map((message) => {
+    const next = { role: message.role, content: contentString(message.content) };
+    if (message.name) next.name = message.name;
+    if (message.tool_call_id) next.tool_call_id = String(message.tool_call_id);
+    if (Array.isArray(message.tool_calls)) next.tool_calls = message.tool_calls;
+    return next;
+  });
+}
+
+function chunkText(text, budget) {
+  const body = String(text ?? "");
+  if (body.length <= budget) return [body];
+  const lines = body.split("\n");
+  const chunks = [];
+  let buf = [];
+  let size = 0;
+  for (const line of lines) {
+    const extra = line.length + 1;
+    if (size + extra > budget && buf.length) {
+      chunks.push(buf.join("\n"));
+      buf = [];
+      size = 0;
+    }
+    buf.push(line);
+    size += extra;
+  }
+  if (buf.length) chunks.push(buf.join("\n"));
+  return chunks;
+}
+
+function responseFormatRejected(status, text) {
+  return status === 400 && /response_format|json_object|unsupported/i.test(text);
+}
+
+async function postChat(url, body, timeoutMs) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(opts.timeoutMs),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await res.text();
+  return { res, text };
+}
+
+async function complete(opts, messages, tools) {
+  const url = chatCompletionsUrl(opts.endpoint, opts.backend);
+  const body = {
+    model: opts.model,
+    messages: normalizeMessages(messages),
+    temperature: 0,
+    max_tokens: opts.maxTokens,
+  };
+  const withTools = Array.isArray(tools) && tools.length > 0;
+  if (withTools) body.tools = tools;
+  else if (opts.jsonObject !== false) body.response_format = { type: "json_object" };
+  let { res, text } = await postChat(url, body, opts.timeoutMs);
+  if (!res.ok && body.response_format && responseFormatRejected(res.status, text)) {
+    opts.jsonObject = false;
+    delete body.response_format;
+    ({ res, text } = await postChat(url, body, opts.timeoutMs));
+  }
   if (!res.ok) throw new Error("endpoint " + res.status + ": " + text.slice(0, 300));
   try {
     return JSON.parse(text);
@@ -320,8 +433,18 @@ async function complete(opts, messages, tools) {
   }
 }
 
+function messageOf(payload) {
+  return payload?.choices?.[0]?.message ?? null;
+}
+
+function emptyMessage(message) {
+  if (!message) return true;
+  return !messageText(message).trim() && !(message.tool_calls || []).length;
+}
+
 function parseVerdict(raw, toolCalls) {
-  const parsed = JSON.parse(stripFences(raw));
+  const parsed = extractJson(raw);
+  if (!parsed || typeof parsed !== "object") return null;
   const verdict = ["confirmed", "uncertain", "rejected"].includes(parsed.verdict) ? parsed.verdict : "uncertain";
   const confirmed = verdict === "confirmed" && toolCalls > 0 ? "confirmed" : verdict === "confirmed" ? "uncertain" : verdict;
   return {
@@ -334,38 +457,124 @@ function parseVerdict(raw, toolCalls) {
   };
 }
 
+async function repairVerdict(opts, raw, toolCalls) {
+  const parsed = parseVerdict(raw, toolCalls);
+  if (parsed) return parsed;
+  const repair = await complete(opts, [
+    { role: "system", content: VERDICT_REPAIR },
+    { role: "user", content: "The previous reply was not JSON:\n" + String(raw ?? "").slice(0, 2000) },
+  ]);
+  const again = parseVerdict(messageText(messageOf(repair)), toolCalls);
+  if (again) return again;
+  return {
+    verdict: "uncertain",
+    reason: "parse error: model reply was not JSON",
+    trigger: "",
+    verified_severity: null,
+    tool_calls: toolCalls,
+    parse_error: true,
+  };
+}
+
+async function applySecondOpinion(opts, candidate, verdict) {
+  const ask = async (messages) => complete(opts, messages);
+  let response = await ask([
+    { role: "system", content: "Second opinion. Reject the finding unless the evidence quote is still in the file and is actually stale. JSON only: {\"verdict\":\"confirmed|rejected\",\"reason\":\"...\"}." },
+    { role: "user", content: JSON.stringify({ candidate, first: verdict }) },
+  ]);
+  let review = extractJson(messageText(messageOf(response)));
+  if (!review) {
+    response = await ask([
+      { role: "system", content: "Repair. Reply with one JSON object only: {\"verdict\":\"confirmed|rejected\",\"reason\":\"...\"}. No prose." },
+      { role: "user", content: "The previous reply was not JSON:\n" + messageText(messageOf(response)).slice(0, 2000) },
+    ]);
+    review = extractJson(messageText(messageOf(response)));
+  }
+  if (!review || typeof review !== "object") {
+    return {
+      ...verdict,
+      verdict: "uncertain",
+      parse_error: true,
+      downgraded_from: verdict.verdict,
+      downgraded_because: "parse error: second opinion was not JSON",
+      second_opinion: { verdict: "uncertain", reason: "parse error: second opinion was not JSON", trigger: "", tool_calls: 0, parse_error: true },
+    };
+  }
+  if (review.verdict === "rejected") {
+    return {
+      ...verdict,
+      verdict: "rejected",
+      downgraded_from: "confirmed",
+      downgraded_because: String(review.reason ?? "second opinion rejected it"),
+      second_opinion: { verdict: "rejected", reason: String(review.reason ?? ""), trigger: "", tool_calls: 0 },
+    };
+  }
+  return verdict;
+}
+
+function noMessageReason(fileLabel, sentChars, retriedChars) {
+  return `endpoint returned no message for ${fileLabel} (${sentChars} characters). Retried with the first ${retriedChars} characters and still got no message.`;
+}
+
 async function verifyOne(opts, repo, tracked, candidate, numbered) {
+  const rounds = opts.toolRounds >= 1 ? opts.toolRounds : 8;
+  const fileLabel = candidate?.file || "the file";
+  let shown = numbered;
   const messages = [
-    { role: "system", content: "You are a skeptic. Use the tools before you confirm a staleness finding. Finish with JSON {\"verdict\":\"confirmed|uncertain|rejected\",\"severity\":\"high|medium|low\",\"reason\":\"...\",\"trigger\":\"the concrete evidence\"}." },
-    { role: "user", content: "Candidate:\n" + JSON.stringify(candidate) + "\n\nNumbered file:\n" + numbered },
+    { role: "system", content: SKEPTIC_SYSTEM },
+    { role: "user", content: "Candidate:\n" + JSON.stringify(candidate) + "\n\nNumbered file:\n" + shown },
   ];
   let toolCalls = 0;
-  for (let round = 0; round < 4; round++) {
-    const response = await complete(opts, messages, TOOLS);
-    const message = response.choices?.[0]?.message;
-    if (!message) throw new Error("endpoint returned no message");
-    const calls = message.tool_calls ?? [];
-    if (!calls.length) {
-      const verdict = parseVerdict(messageText(message), toolCalls);
-      if (opts.doubleCheck && verdict.verdict === "confirmed") {
-        const second = await complete(opts, [
-          { role: "system", content: "Second opinion. Reject the finding unless the evidence quote is still in the file and is actually stale. JSON only: {\"verdict\":\"confirmed|rejected\",\"reason\":\"...\"}." },
-          { role: "user", content: JSON.stringify({ candidate, first: verdict }) },
-        ]);
-        const review = JSON.parse(stripFences(messageText(second.choices?.[0]?.message)));
-        if (review.verdict === "rejected") {
-          return { ...verdict, verdict: "rejected", downgraded_from: "confirmed", downgraded_because: String(review.reason ?? "second opinion rejected it"), second_opinion: { verdict: "rejected", reason: String(review.reason ?? ""), trigger: "", tool_calls: 0 } };
-        }
+  for (let round = 0; round < rounds; round++) {
+    const last = round === rounds - 1;
+    const sent = last
+      ? [...messages, { role: "user", content: "Final answer only. Reply with one JSON object and do not call tools." }]
+      : messages;
+    let response = await complete(opts, sent, last ? null : TOOLS);
+    let message = messageOf(response);
+    if (emptyMessage(message)) {
+      const smaller = shown.slice(0, Math.max(1500, Math.floor(shown.length / 2)));
+      const retryMessages = [
+        messages[0],
+        { role: "user", content: "Candidate:\n" + JSON.stringify(candidate) + "\n\nNumbered file:\n" + smaller },
+        ...messages.slice(2),
+      ];
+      const retrySent = last
+        ? [...retryMessages, { role: "user", content: "Final answer only. Reply with one JSON object and do not call tools." }]
+        : retryMessages;
+      response = await complete(opts, retrySent, last ? null : TOOLS);
+      message = messageOf(response);
+      if (emptyMessage(message)) {
+        return {
+          verdict: "uncertain",
+          reason: noMessageReason(fileLabel, shown.length, smaller.length),
+          trigger: "",
+          verified_severity: null,
+          tool_calls: toolCalls,
+        };
       }
+      shown = smaller;
+      messages.splice(1, 1, retryMessages[1]);
+    }
+    const calls = last ? [] : (message.tool_calls ?? []);
+    if (!calls.length) {
+      const verdict = await repairVerdict(opts, messageText(message), toolCalls);
+      if (opts.doubleCheck && verdict.verdict === "confirmed") return applySecondOpinion(opts, candidate, verdict);
       return verdict;
     }
-    messages.push(message);
+    messages.push(normalizeMessages([message])[0]);
     for (const call of calls) {
       toolCalls += 1;
-      messages.push({ role: "tool", tool_call_id: call.id, content: runTool(repo, tracked, call) });
+      const id = call.id || `call-${toolCalls}`;
+      messages.push({
+        role: "tool",
+        tool_call_id: id,
+        name: call.function?.name || "tool",
+        content: String(runTool(repo, tracked, call)),
+      });
     }
   }
-  return { verdict: "uncertain", reason: "stopped after 4 tool rounds", trigger: "", verified_severity: null, tool_calls: toolCalls };
+  return { verdict: "uncertain", reason: `stopped after ${rounds} tool rounds`, trigger: "", verified_severity: null, tool_calls: toolCalls };
 }
 
 function resultName(rel) {
@@ -407,22 +616,92 @@ function resumeCovers(prior, file, level, passes) {
   return passes.every((pass) => stored.has(pass));
 }
 
+function ollanetOptions(config) {
+  const override = process.env.EVERGREEN_OLLANET || config?.ollanet?.path || "";
+  return override ? { path: override } : {};
+}
+
+function preferList(config) {
+  const raw = config?.model?.prefer;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item) => typeof item === "string" && item.trim());
+}
+
 async function resolveModel(opts, config) {
+  const discovery = ollanetOptions(config);
+  const prefer = preferList(config);
+  const configuredHost = opts.host || config.model?.host || null;
   if (opts.endpoint && opts.model) return { endpoint: opts.endpoint, model: opts.model, backend: /\/v1$/i.test(opts.endpoint) ? "openai" : "ollama" };
-  if (opts.host) {
-    const host = await resolveHost(opts.host);
-    return { endpoint: opts.endpoint || host.endpoint, model: opts.model || config.model?.name, backend: host.backend };
+  const found = await discoverModels(discovery);
+  const servers = found.servers || [];
+  if (opts.endpoint && !opts.model) {
+    const endpoint = opts.endpoint.replace(/\/+$/, "");
+    const match = servers.find((server) => String(server.endpoint || "").replace(/\/+$/, "") === endpoint);
+    const choice = chooseModel(match ? [match] : [], { prefer, configuredHost });
+    if (choice) return { ...choice, endpoint: opts.endpoint, backend: /\/v1$/i.test(opts.endpoint) ? "openai" : choice.backend };
   }
-  if (config.model?.host && !opts.endpoint) {
-    const host = await resolveHost(config.model.host);
-    return { endpoint: host.endpoint, model: opts.model || config.model.name, backend: host.backend };
+  if (configuredHost && !opts.endpoint) {
+    try {
+      const host = await resolveHost(configuredHost, discovery);
+      const onHost = servers.filter((server) => server.endpoint === host.endpoint || hostMatchesName(server, host.name));
+      const pool = onHost.length ? onHost : [{ endpoint: host.endpoint, backend: host.backend, hostname: host.name, self: false, source: "config", models: [] }];
+      const choice = chooseModel(pool, { prefer, configuredHost, explicit: opts.model || null });
+      if (choice) return { ...choice, endpoint: host.endpoint, backend: host.backend };
+      const named = opts.model || config.model?.name;
+      if (named) return { endpoint: host.endpoint, model: named, backend: host.backend };
+    } catch (err) {
+      if (opts.host) throw err;
+    }
   }
-  const found = await discoverModels();
-  const self = found.servers?.find((server) => server.self && server.models?.length) || found.servers?.find((server) => server.models?.length);
-  if (self && (opts.model || self.models[0])) {
-    return { endpoint: self.endpoint, model: opts.model || self.models[0], backend: self.backend === "openai" ? "openai" : "ollama" };
+  const choice = chooseModel(servers, { prefer, configuredHost, explicit: opts.model || null });
+  if (choice) return choice;
+  const named = opts.model || config.model?.name;
+  const hostServer = servers.find((server) => server.models?.length) || servers[0];
+  if (named && hostServer?.endpoint) {
+    return { endpoint: hostServer.endpoint, model: named, backend: hostServer.backend === "openai" ? "openai" : "ollama" };
   }
   return null;
+}
+
+function hostMatchesName(server, name) {
+  const token = String(name || "").toLowerCase();
+  if (!token) return false;
+  return [server.hostname, server.dnsName, server.name].some((item) => String(item || "").toLowerCase() === token);
+}
+
+async function findingsFromModel(opts, system, userContent, allowed, label) {
+  const notes = [];
+  let response = await complete(opts, [
+    { role: "system", content: system },
+    { role: "user", content: userContent },
+  ]);
+  if (emptyMessage(messageOf(response))) {
+    const smaller = userContent.slice(0, Math.max(1500, Math.floor(userContent.length / 2)));
+    response = await complete(opts, [
+      { role: "system", content: system },
+      { role: "user", content: smaller },
+    ]);
+    if (emptyMessage(messageOf(response))) {
+      notes.push(noMessageReason(label, userContent.length, smaller.length));
+      return { findings: [], notes, parseError: false };
+    }
+    notes.push(`endpoint returned no message for ${label} (${userContent.length} characters). Retried with the first ${smaller.length} characters.`);
+  }
+  const text = messageText(messageOf(response));
+  try {
+    return { findings: parseStage1(text, allowed), notes, parseError: false };
+  } catch {
+    const repair = await complete(opts, [
+      { role: "system", content: "Repair. Reply with one JSON object only, shaped {\"findings\":[]}. No prose." },
+      { role: "user", content: "The previous reply was not JSON:\n" + text.slice(0, 2000) },
+    ]);
+    try {
+      return { findings: parseStage1(messageText(messageOf(repair)), allowed), notes, parseError: false };
+    } catch {
+      notes.push(`parse error: model reply for ${label} was not JSON`);
+      return { findings: [], notes, parseError: true };
+    }
+  }
 }
 
 function loadBaseline(target) {
@@ -509,8 +788,24 @@ function fileRecord(file, findings, level, passes) {
 
 export async function main(argv = process.argv.slice(2)) {
   if (argv[0] === "models") {
-    const found = await discoverModels();
-    console.log(JSON.stringify(found, null, 2));
+    let pathOverride = process.env.EVERGREEN_OLLANET || "";
+    const repoArg = argv[1];
+    if (!pathOverride && repoArg && !repoArg.startsWith("-")) {
+      try {
+        pathOverride = readConfig(resolveRepo(repoArg))?.ollanet?.path || "";
+      } catch (err) {
+        console.error("error: " + (err instanceof Error ? err.message : err));
+        process.exit(2);
+      }
+    }
+    const found = await discoverModels(pathOverride ? { path: pathOverride } : {});
+    const printed = {
+      available: found.available,
+      method: found.method,
+      servers: (found.servers || []).map(({ modelInfo, ...server }) => server),
+      error: found.error,
+    };
+    console.log(JSON.stringify(printed, null, 2));
     if (!found.available) process.exit(1);
     return;
   }
@@ -685,7 +980,7 @@ export async function main(argv = process.argv.slice(2)) {
   let eolTables = null;
   if (opts.network && enabled.has("eol-runtime-ci")) eolTables = await refreshEolTables(globalThis.fetch);
   const mechanical = enabled.has("eol-runtime-ci") || [...enabled].some((id) => checkById(id)?.lane === "mechanical")
-    ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables })
+    ? runMechanical({ files: limited, dates, now, only: enabled, pinned: [...pinned], passes: new Set(passes), eolTables, isIgnored: ignoreChecker(repo) })
     : [];
   const depOffline = runDepChecks({ files: limited, enabled });
   const xfacts = runXFacts({ files: limited, dates, now, enabled, config, pinned: [...pinned] });
@@ -734,7 +1029,8 @@ export async function main(argv = process.argv.slice(2)) {
   const onStop = () => process.exit(130);
   process.once("SIGINT", onStop);
   const trackedSet = new Set(tracked);
-  const modelOpts = model ? { ...model, timeoutMs: opts.timeoutMs, maxTokens: opts.maxTokens, doubleCheck: secondOpinion && opts.verify } : null;
+  const toolRounds = opts.toolRounds ?? (Number(config.model?.tool_rounds) >= 1 ? Number(config.model.tool_rounds) : 8);
+  const modelOpts = model ? { ...model, timeoutMs: opts.timeoutMs, maxTokens: opts.maxTokens, doubleCheck: secondOpinion && opts.verify, toolRounds, jsonObject: true } : null;
   const judgmentSet = new Set(judgmentFiles.map((file) => file.path));
   let rescanned = false;
 
@@ -749,29 +1045,36 @@ export async function main(argv = process.argv.slice(2)) {
     }
     rescanned = true;
     let judgment = [];
+    let notes = [];
+    let parseError = false;
     const ids = judgmentSet.has(file.path) ? judgmentIdsFor(file.path, file.pass, level, passes, stagesConfig.judgment) : [];
     const wanted = opts.only.length ? ids.filter((id) => opts.only.includes(id)) : ids;
     if (modelOpts && wanted.length && !pinned.has(file.path)) {
       const context = [facts, "File last commit: " + (dates[file.path] ? String(dates[file.path]).slice(0, 10) : "unknown"), "Pass: " + file.pass].join("\n");
+      const system = stage1System(wanted);
+      const allowed = new Set(wanted);
       try {
-        const response = await complete(modelOpts, [
-          { role: "system", content: stage1System(wanted) },
-          { role: "user", content: context + "\n\n" + numberLines(file.text).slice(0, 24000) },
-        ]);
+        const pieces = chunkText(numberLines(file.text), FILE_CHAR_BUDGET);
+        for (let i = 0; i < pieces.length; i++) {
+          const label = pieces.length === 1 ? file.path : `${file.path} part ${i + 1} of ${pieces.length}`;
+          const result = await findingsFromModel(modelOpts, system, context + "\n\n" + pieces[i], allowed, label);
+          notes.push(...result.notes);
+          if (result.parseError) parseError = true;
+          judgment.push(...result.findings.map((item) => {
+            const meta = checkById(item.check);
+            const owns = meta?.passes || (meta?.pass ? [meta.pass] : []);
+            return {
+              ...item,
+              file: file.path,
+              surface: owns.includes(file.pass) ? file.pass : meta?.pass || file.pass,
+            };
+          }));
+        }
         consecutive = 0;
-        judgment = parseStage1(messageText(response.choices?.[0]?.message), new Set(wanted)).map((item) => {
-          const meta = checkById(item.check);
-          const owns = meta?.passes || (meta?.pass ? [meta.pass] : []);
-          return {
-            ...item,
-            file: file.path,
-            surface: owns.includes(file.pass) ? file.pass : meta?.pass || file.pass,
-          };
-        });
         if (opts.verify) {
           for (const candidate of judgment) {
             if (candidate.confidence < opts.minConfidence) continue;
-            candidate.verification = await verifyOne(modelOpts, repo, trackedSet, candidate, numberLines(file.text).slice(0, 12000));
+            candidate.verification = await verifyOne(modelOpts, repo, trackedSet, candidate, numberLines(file.text).slice(0, FILE_CHAR_BUDGET));
             consecutive = 0;
           }
         }
@@ -787,7 +1090,13 @@ export async function main(argv = process.argv.slice(2)) {
         continue;
       }
     }
-    writeJson(path.join(outDir, "files", resultName(file.path)), fileRecord(file, [...mine, ...judgment], level, passes));
+    const record = fileRecord(file, [...mine, ...judgment], level, passes);
+    if (notes.length) record.judgment_notes = notes;
+    if (parseError) {
+      record.parse_error = true;
+      record.status = "parse_error";
+    }
+    writeJson(path.join(outDir, "files", resultName(file.path)), record);
   }
 
   if (!aborted && level >= 4 && modelOpts && stagesConfig.judgment && (rescanned || !(previousSummary?.run?.level >= 4 && previousSummary?.run?.stages?.architecture))) {
@@ -803,12 +1112,16 @@ export async function main(argv = process.argv.slice(2)) {
       }
     }
     try {
-      const response = await complete(modelOpts, [
-        { role: "system", content: STAGE3_SYSTEM },
-        { role: "user", content: facts + "\n\nFile index:\n" + index + "\n\nFindings so far:\n" + JSON.stringify(priorFindings.slice(0, 80)) },
-      ]);
       const allowed = new Set(architectureIds(level));
-      const found = parseStage1(messageText(response.choices?.[0]?.message), allowed).filter((item) => item.file && trackedSet.has(item.file));
+      const result = await findingsFromModel(
+        modelOpts,
+        STAGE3_SYSTEM,
+        facts + "\n\nFile index:\n" + index + "\n\nFindings so far:\n" + JSON.stringify(priorFindings.slice(0, 80)),
+        allowed,
+        "architecture",
+      );
+      if (result.notes.length) console.error(result.notes.join(" "));
+      const found = result.findings.filter((item) => item.file && trackedSet.has(item.file));
       if (opts.verify) {
         for (const candidate of found) {
           if (candidate.confidence < opts.minConfidence) continue;

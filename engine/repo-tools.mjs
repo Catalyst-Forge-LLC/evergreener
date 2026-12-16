@@ -26,6 +26,34 @@ export function isSecretPath(rel) {
   );
 }
 
+const VENDORED_DIRS = new Set(["node_modules", "vendor", "third_party", "third-party", "bower_components"]);
+
+export function isVendoredPath(rel) {
+  return String(rel || "").split("/").some((part) => VENDORED_DIRS.has(part));
+}
+
+/** True when git itself ignores this path. Cached per repo. */
+export function ignoreChecker(repo) {
+  const cache = new Map();
+  return (rel) => {
+    const clean = String(rel || "").replace(/\\/g, "/");
+    if (!clean || cache.has(clean)) return cache.get(clean) === true;
+    let ignored = false;
+    try {
+      execFileSync("git", ["check-ignore", "-q", "--", clean], {
+        cwd: repo,
+        stdio: "ignore",
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      });
+      ignored = true;
+    } catch {
+      ignored = false;
+    }
+    cache.set(clean, ignored);
+    return ignored;
+  };
+}
+
 export class JailError extends Error {
   constructor(message) {
     super(message);
@@ -94,12 +122,12 @@ export function listUntrackedLockfiles(repo) {
   const out = [];
   const seen = new Set();
   for (const rel of plain) {
-    if (!names.has(rel.split("/").pop()) || seen.has(rel)) continue;
+    if (!names.has(rel.split("/").pop()) || seen.has(rel) || isVendoredPath(rel)) continue;
     seen.add(rel);
     out.push({ path: rel, reason: "untracked: not committed" });
   }
   for (const rel of ignored) {
-    if (!names.has(rel.split("/").pop()) || seen.has(rel)) continue;
+    if (!names.has(rel.split("/").pop()) || seen.has(rel) || isVendoredPath(rel)) continue;
     seen.add(rel);
     out.push({ path: rel, reason: "untracked: gitignored" });
   }

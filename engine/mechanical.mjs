@@ -216,7 +216,145 @@ function pushEol(out, file, token, ecosystem, now, tables, title) {
   }));
 }
 
-export function runMechanical({ files, now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [], passes = null, eolTables = null }) {
+const PM_BUILTINS = new Set([
+  "add", "approve-builds", "audit", "bin", "cache", "ci", "cit", "config", "create", "dedupe",
+  "deprecate", "dist-tag", "dlx", "doctor", "exec", "explore", "fund", "help", "import", "info",
+  "init", "install", "install-test", "link", "login", "logout", "ls", "npm", "npx", "outdated",
+  "pack", "ping", "pnpm", "pnpx", "prefix", "prune", "publish", "rebuild", "remove", "restart",
+  "root", "run", "search", "star", "start", "stop", "test", "unlink", "unstar", "update",
+  "version", "view", "whoami", "why", "yarn",
+]);
+
+function isAgentDoc(rel) {
+  if (!isAgentPath(rel)) return false;
+  if (rel === "engine/mechanical.mjs" || rel.endsWith("/mechanical.mjs") && rel.includes("/engine/")) return false;
+  const parts = rel.split("/");
+  return !parts.some((part) => part === "tests" || part === "fixtures" || part === "demo-runs" || part === "__fixtures__" || part === "testdata");
+}
+
+function posixJoin(dir, rel) {
+  const parts = [];
+  for (const part of `${dir}/${rel}`.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (!parts.length) return null;
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return parts.join("/");
+}
+
+function skipPathToken(token) {
+  if (!token || token.includes("${") || token.includes(" ") || token.includes("*")) return true;
+  if (/^https?:\/\//i.test(token)) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(token)) return true;
+  if (/^[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,}$/i.test(token)) return true;
+  if (/^[A-Za-z0-9.-]+:\d+$/.test(token)) return true;
+  if (/^v?\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.-]+)?$/.test(token)) return true;
+  return false;
+}
+
+function pathExists(token, filePath, tracked) {
+  const clean = token.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!clean) return false;
+  const dir = filePath.split("/").slice(0, -1).join("/");
+  const relative = posixJoin(dir, clean);
+  const candidates = [clean];
+  if (relative && !candidates.includes(relative)) candidates.push(relative);
+  for (const cand of candidates) {
+    if (tracked.has(cand)) return true;
+    const prefix = cand + "/";
+    for (const item of tracked) {
+      if (item.startsWith(prefix)) return true;
+    }
+  }
+  if (!clean.includes("/")) {
+    for (const item of tracked) {
+      if (item === clean || item.endsWith("/" + clean)) return true;
+    }
+  }
+  return false;
+}
+
+function lineAt(text, index) {
+  const before = text.slice(0, index);
+  const start = before.lastIndexOf("\n");
+  const rest = text.slice(index);
+  const rel = rest.indexOf("\n");
+  const end = rel < 0 ? text.length : index + rel;
+  return text.slice(start + 1, end);
+}
+
+function hypotheticalPath(text, index) {
+  const line = lineAt(text, index);
+  return /\bif\b/i.test(line) && /\bexists?\b/i.test(line);
+}
+
+function bareOutputBesideIgnoredDir(token, file, index, isIgnored) {
+  if (token.includes("/")) return false;
+  const line = lineAt(file.text, index);
+  for (const other of codeSpans(line)) {
+    const dir = other.text.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!dir || dir === token) continue;
+    if (!pathIgnored(dir, isIgnored)) continue;
+    if (pathIgnored(dir + "/" + token.replace(/^\.\//, ""), isIgnored)) return true;
+  }
+  return false;
+}
+
+function pathIgnored(token, isIgnored) {
+  if (typeof isIgnored !== "function") return false;
+  const clean = token.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  for (let i = 1; i <= parts.length; i++) {
+    const prefix = parts.slice(0, i).join("/");
+    if (isIgnored(prefix) || isIgnored(prefix + "/")) return true;
+  }
+  return false;
+}
+
+function codeSpans(text) {
+  const spans = [];
+  const fenced = [];
+  const fence = /```[^\n]*\n([\s\S]*?)```/g;
+  let match;
+  while ((match = fence.exec(text))) {
+    fenced.push([match.index, match.index + match[0].length]);
+    spans.push({ text: match[1], index: match.index });
+  }
+  const inline = /`([^`\n]+)`/g;
+  while ((match = inline.exec(text))) {
+    if (fenced.some(([start, end]) => match.index >= start && match.index < end)) continue;
+    spans.push({ text: match[1], index: match.index });
+  }
+  return spans;
+}
+
+function scriptNames(span) {
+  const names = [];
+  const re = /(?:^|[^\w.-])(?:npm|pnpm|yarn)\s+(?:run\s+)?([A-Za-z][\w:-]*)/g;
+  let match;
+  while ((match = re.exec(span))) names.push(match[1]);
+  return names;
+}
+
+/**
+ * @param {{
+ *   files: { path: string, text: string, surface?: string }[],
+ *   now?: Date,
+ *   dates?: Record<string, string>,
+ *   network?: boolean,
+ *   fetchImpl?: Function | null,
+ *   only?: Set<string> | null,
+ *   pinned?: string[],
+ *   passes?: Set<string> | null,
+ *   eolTables?: object | null,
+ *   isIgnored?: ((rel: string) => boolean) | null,
+ * }} opts
+ */
+export function runMechanical({ files, now = new Date(), dates = {}, network = false, fetchImpl = null, only = null, pinned = [], passes = null, eolTables = null, isIgnored = null }) {
   const want = only instanceof Set ? only : only ? new Set(only) : null;
   const enabled = (id) => !want || want.has(id);
   const pinnedSet = new Set(pinned);
@@ -551,41 +689,43 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
         /* ignore */
       }
     }
-    const builtins = new Set(["install", "ci", "test", "start", "run", "exec", "dlx", "create", "init", "add", "remove", "update", "publish"]);
     for (const file of files) {
-      if (!allow(file, "agent-dead-refs") || !isAgentPath(file.path)) continue;
+      if (!allow(file, "agent-dead-refs") || !isAgentDoc(file.path)) continue;
       const seen = new Set();
-      for (const match of file.text.matchAll(/`([^`\n]+)`/g)) {
-        const rel = match[1].replace(/\\/g, "/").replace(/^\.\//, "");
-        if (seen.has(rel) || /^https?:/.test(rel) || rel.includes(" ") || rel.includes("*")) continue;
-        if (!rel.includes("/") && !/\.[a-z0-9]+$/i.test(rel)) continue;
-        seen.add(rel);
-        if (tracked.has(rel)) continue;
-        out.push(finding({
-          check: "agent-dead-refs",
-          file: file.path,
-          surface: "agents",
-          title: `Agent file points at a missing path`,
-          lines: String(lineOf(file.text, match.index)),
-          evidence: `\`${rel}\` is named in ${file.path} and is not a tracked file.`,
-          suggested_update: `Update ${file.path}. \`${rel}\` is not in this repo.`,
-        }));
-      }
-      if (!scripts.size && !pkg) continue;
-      for (const match of file.text.matchAll(/\b(?:npm|pnpm|yarn)\s+(?:run\s+)?([A-Za-z][\w:-]*)/g)) {
-        const name = match[1];
-        if (builtins.has(name) || scripts.has(name) || seen.has("script:" + name)) continue;
-        seen.add("script:" + name);
-        out.push(finding({
-          check: "agent-dead-refs",
-          file: file.path,
-          surface: "agents",
-          severity: "low",
-          title: `Agent file names a missing package script`,
-          lines: String(lineOf(file.text, match.index)),
-          evidence: `\`${name}\` is not a script in package.json.`,
-          suggested_update: `Add a "${name}" script, or correct the command in ${file.path}.`,
-        }));
+      for (const span of codeSpans(file.text)) {
+        const rel = span.text.replace(/\\/g, "/").replace(/^\.\//, "");
+        const scriptHits = scriptNames(span.text);
+        if (!skipPathToken(rel) && (rel.includes("/") || /\.[a-z0-9]+$/i.test(rel)) && !seen.has(rel)) {
+          seen.add(rel);
+          const hypothetical = hypotheticalPath(file.text, span.index);
+          const generated = bareOutputBesideIgnoredDir(rel, file, span.index, isIgnored);
+          if (!hypothetical && !generated && !pathExists(rel, file.path, tracked) && !pathIgnored(rel, isIgnored)) {
+            out.push(finding({
+              check: "agent-dead-refs",
+              file: file.path,
+              surface: "agents",
+              title: "Agent file points at a missing path",
+              lines: String(lineOf(file.text, span.index)),
+              evidence: `\`${rel}\` is named in ${file.path} and is not a tracked file.`,
+              suggested_update: `Update ${file.path}. \`${rel}\` is not in this repo.`,
+            }));
+          }
+        }
+        if (!scripts.size && !pkg) continue;
+        for (const name of scriptHits) {
+          if (PM_BUILTINS.has(name) || scripts.has(name) || seen.has("script:" + name)) continue;
+          seen.add("script:" + name);
+          out.push(finding({
+            check: "agent-dead-refs",
+            file: file.path,
+            surface: "agents",
+            severity: "low",
+            title: "Agent file names a missing package script",
+            lines: String(lineOf(file.text, span.index)),
+            evidence: `\`${name}\` is not a script in package.json.`,
+            suggested_update: `Add a "${name}" script, or correct the command in ${file.path}.`,
+          }));
+        }
       }
     }
   }

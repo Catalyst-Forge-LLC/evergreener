@@ -360,7 +360,7 @@ Per repo, `summary.json` (the `advisories` block, shown with the `run` label; th
     "passes": ["deps"],
     "network": true,
     "engine_version": "0.2.0",
-    "label": "Level 1 (offline), pass deps, network on. Advisories checked against OSV: 5 (1 high). 2 new, 2 resolved since 2026-12-14."
+    "label": "Level 1 (mechanical), pass deps, network on. Advisories checked against OSV: 5 (1 high). 2 new, 2 resolved since 2026-12-14."
   },
   "advisories": {
     "checked": true,

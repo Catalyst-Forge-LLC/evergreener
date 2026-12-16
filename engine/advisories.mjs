@@ -2,6 +2,7 @@
 
 import { exactPinsWithoutLockfile, readLockfile, worstScope } from "./lockfiles.mjs";
 import { fixedIn, packageKey, queryOsv, severityOf } from "./osv.mjs";
+import { isVendoredPath } from "./repo-tools.mjs";
 
 const SEVERITY_RANK = { critical: 5, high: 4, moderate: 3, low: 2, unknown: 1 };
 const SCOPE_RANK = { runtime: 3, dev: 2, unknown: 1 };
@@ -29,7 +30,7 @@ function emptySeverity() {
 export async function scanAdvisories({
   files,
   manifests = [],
-  untracked = [],
+  untracked = /** @type {{ path: string, reason: string }[]} */ ([]),
   fetchImpl,
   cacheDir = null,
   ttlMs = undefined,
@@ -39,13 +40,12 @@ export async function scanAdvisories({
   baseUrl = undefined,
 }) {
   const lockfiles = [];
-  const notScanned = untracked.map((item) => ({ path: item.path, reason: item.reason }));
+  const notScanned = untracked
+    .filter((item) => !isVendoredPath(item.path))
+    .map((item) => ({ path: item.path, reason: item.reason }));
   const packages = [];
   for (const file of files) {
-    if (file.path.split("/").includes("node_modules")) {
-      notScanned.push({ path: file.path, reason: "unsupported lockfile format" });
-      continue;
-    }
+    if (isVendoredPath(file.path)) continue;
     const base = file.path.split("/").pop();
     const known = ["pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "Cargo.lock", "go.sum", "poetry.lock", "uv.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock"];
     if (!known.includes(base)) continue;
@@ -184,6 +184,7 @@ export function summarize(items, extra = {}) {
     reason: extra.reason,
     counts: { total: items.length, by_severity: bySeverity, by_scope: byScope },
     changes: { baseline: null, new: null, resolved: null, unchanged: null },
+    not_scanned: [],
     items,
   };
 }

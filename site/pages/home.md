@@ -1,6 +1,6 @@
 ---
 title: Find what went stale.
-description: Evergreener scans a git repo for anything that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent files. It stays read-only and offline unless you ask for network checks.
+description: "Evergreener scans a git repo for anything that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent files. It stays read-only and offline unless you ask for network checks."
 order: 0
 ---
 
