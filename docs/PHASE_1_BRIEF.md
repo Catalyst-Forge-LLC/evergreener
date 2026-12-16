@@ -5,7 +5,7 @@ _Structured capture of planning and architecture **before** code scaffolding. Go
 **Status:** `locked`  
 **Last updated:** 2026-12-12  
 **Locked by:** Operator, 2026-12-12, with workspace bin `evergreen-all`.  
-**Source:** `docs/v1-spec.md`, plus BugSweeper as the near sibling (`Z:\workspace\bugsweeper`).  
+**Source:** `docs/v1-spec.md`, plus BugSweeper as the near sibling (a local checkout).  
 **Phase 1 exit:** Locked. The public-product classification and the sibling split are confirmed.
 
 ---
@@ -180,7 +180,7 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 | - | -------- | ------------------ |
 | 1 | Which Cloudflare account holds `evergreener.dev`, and is the name already registered? | Operator, before the first ship |
 
-Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside the IngotVault workspace `Z:\workspace`. Resolved on 2026-12-13: git host is GitHub at `https://github.com/Catalyst-Forge-LLC/evergreener`, and the public domain is `evergreener.dev`. The GitHub repository is not created yet.
+Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside a local IngotVault workspace. Resolved on 2026-12-13: git host is GitHub at `https://github.com/Catalyst-Forge-LLC/evergreener`, and the public domain is `evergreener.dev`. The GitHub repository is not created yet.
 
 ---
 

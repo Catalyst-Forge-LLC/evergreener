@@ -15,7 +15,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "runs", "vendor", "third_part
 
 function usage(message) {
   if (message) console.error("error: " + message);
-  console.error("usage: evergreen-all --workspace <dir> [--runs <dir>] [--resume] [--plan] [--baseline <dir>] [--level <1-4|name>] [--pass <list>] [--network] [--fail-on high|medium|low] [--fail-on-advisory <severity>]");
+  console.error("usage: evergreen-all --workspace <dir> [--runs <dir>] [--resume] [--plan] [--baseline <dir>] [--level <1-4|name>] [--pass <list>] [--network] [--going-public] [--history] [--fail-on high|medium|low] [--fail-on-advisory <severity>]");
   process.exit(2);
 }
 

@@ -46,6 +46,7 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 | `dead-links` | 1 + `--network` | docs | Implemented. Markdown, 404 and 410 only |
 | `archived-deps`, `outdated-deps` | 1 + `--network` | deps | Implemented. No 15-package cap. npm, PyPI, and (for outdated) crates.io |
 | `known-advisories` | 1 + `--network` | deps | Implemented. Lockfiles, OSV, separate advisory severity, runtime or dev scope. Not part of the freshness score |
+| `public-readiness` | 1, opt-in | governance | Implemented. `--going-public` or config `public_readiness`. Local paths, private hostnames, internal records, npm `files`. Same-org GitHub links are info until `--network`, then only a 404 is a finding. Public sites are not flagged. Not part of the freshness score. `--history` scans past revisions. Secrets are out of scope |
 | `temporal-copy`, `factual-drift`, `docs-code-drift` | 2, 3 | docs | Implemented. Tests use a mocked model |
 | `agent-context-rot` | 2, 3 | agents | Implemented. Tests use a mocked model |
 | `governance-drift`, `dependency-drift` | 2, 3 | governance, deps | Implemented. Tests use a mocked model |
@@ -57,6 +58,17 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, and lockfiles. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
 The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
+
+## Part of the Catalyst Forge toolkit
+
+Evergreener is one of the local tools on the [Catalyst Forge shelf](https://catalystforge.com/tools/).
+
+- [BugSweeper](https://github.com/Catalyst-Forge-LLC/bugsweeper) asks whether code is wrong. Evergreener asks whether something is still current. They share the read-only local scan.
+- [ollanet](https://ollanet.dev/) finds models on the machines you choose. Evergreener calls it only for an optional judgment pass.
+- [FilePress](https://getfilepress.com/) turns the Markdown in `site/` into the docs site.
+- [LocalSlip](https://localslip.dev/) keeps the dashboard on port 5215 and the docs site on 5216.
+- [LocalHelm](https://localhelm.dev/) is the local board for running and shipping a project. Evergreener's publishable package is the repository root.
+- [xFacts](https://xfacts.dev/) is the label suite. Evergreener compares [AppFacts](https://appfacts.dev/) and [FeatureFacts](https://featurefacts.dev/) with the repo when those files are present.
 
 ## Verify
 

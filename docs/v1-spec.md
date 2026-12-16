@@ -30,7 +30,7 @@ This document is the plan plus a record of what exists. As of 2026-12-14 the pro
 - **The judgment path has not been run against a real local model.** Stage 1, the skeptic, the second opinion, and Level 4 are covered by a mocked endpoint (`TODO.md`).
 - **GitHub repository exists** at `Catalyst-Forge-LLC/evergreener`. This engine work is on a branch and is not merged to `main`.
 - **Not published to npm.** The package is unpublished.
-- **The evergreener.dev Cloudflare setup is unconfirmed.** The account, the domain registration, and the Pages project `evergreener` are not created. Do not run `pnpm ship` yet.
+- **evergreener.dev is registered on Cloudflare.** The Pages project `evergreener` is not created yet. Do not run `pnpm ship` yet.
 - **LocalHelm enrollment** waits for a release.
 
 **Choices where the engine and an example in this spec differ:**
@@ -57,7 +57,7 @@ This document is the plan plus a record of what exists. As of 2026-12-14 the pro
 Stages are cumulative across levels (see Run Model below). Discovery and the mechanical pass run at every level.
 
 1. **Repo & model discovery:** `git ls-files -z` (read-only, `GIT_OPTIONAL_LOCKS=0`) + optional `ollanet` localhost/tailnet scan. A model is resolved only when the level needs one.
-2. **Mechanical pass (Level 1):** Deterministic offline checks (+ opt-in `--network` link and registry checks; planned: `known-advisories` against OSV, and an EOL-data refresh).
+2. **Mechanical pass (Level 1):** Deterministic offline checks (+ opt-in `--network` link, registry, `known-advisories` against OSV, and an EOL-data refresh). `public-readiness` is also Level 1, and it runs only with `--going-public` or config `public_readiness`.
 3. **Stage 1 (Judgment scan, Level 2+):** Numbered files + repo-facts block + current date -> strict JSON candidates. Level 2 reads a ranked high-staleness file set; Level 3 reads every eligible file.
 4. **Stage 2 (Skeptic verification, Level 2+):** For candidates meeting `--min-confidence`, a tool-calling loop (`read_file`, `search_repo`, `git_log`, `git_blame`) requiring concrete evidence and downgrading contradictions. From Level 3, every confirmation also gets a harsher second-opinion pass.
 5. **Stage 3 (Architecture, Level 4):** Cross-file reasoning over Level 3 findings and the repo-facts block, for outdated approaches and aging data structures.
@@ -166,7 +166,7 @@ Every run writes what it did and, as important, what it did not do. Proposed `su
 }
 ```
 
-- Planned `advisories` block (see Known advisories): `checked`, the reason when it is `false`, counts by advisory severity and by scope, and the lockfiles read. Advisory findings never enter `surfaces`.
+- The `advisories` block (see Known advisories) is written today: `checked`, the reason when it is `false`, counts by advisory severity and by scope, and the lockfiles read. Advisory findings never enter `surfaces`. `public-readiness` uses the same split: its own `public_readiness` block, its own report section, and no freshness penalty.
 - `surfaces` becomes per-pass freshness. A pass with status `none` or `not-requested` is `null`, and the heatmap draws it as "not examined". Today an unexamined surface scores 100.
 - On a fallback run, `level` is the level that ran (`1`), `level_requested` is `2`, `level_source` is `"default"`, and `fallback_reason` is `"no model found"`. The label then reads `Level 1 (fell back from 2: no model found), network off. Not examined: judgment checks (needs a model), data.`
 - `run.label` is the one-line honest summary. It is also the second line of `EVERGREEN.md` and the header of the dashboard run view.
@@ -198,7 +198,7 @@ evergreen ./my-repo --level 1
 evergreen ./my-repo --level 2 --resume
 
 # Level 3: full audit, every file, skeptic plus second opinion (overnight)
-evergreen ./my-repo --level 3 --host sams-macbook-pro --model Qwen4-35B-A3B-oQ4e-mtp
+evergreen ./my-repo --level 3 --host my-macbook --model Qwen4-35B-A3B-oQ4e-mtp
 
 # Level 4: cross-file architecture pass (outdated approaches, aging data structures)
 evergreen ./my-repo --level 4 --endpoint http://127.0.0.1:8000/v1 --model qwen3-32b
@@ -209,7 +209,7 @@ evergreen ./my-repo --level 2 --pass deps,runtime,docs
 # Include opt-in outbound link, registry, and advisory checks (at any level)
 evergreen ./my-repo --level 1 --network
 
-# Known advisories across a workspace, offline-safe elsewhere (planned)
+# Known advisories across a workspace, offline-safe elsewhere
 evergreen-all --workspace ./projects --level 1 --pass deps --network
 
 # Sweep an entire workspace (planned: Level 1 across every repo first, then deeper)
@@ -226,7 +226,7 @@ Flags below are in the engine unless a row still says Planned. `--checks` is not
 | `--level <1-4\|name>` | `2` | Implemented | Depth and cost. Cumulative. A defaulted level falls back to 1 when no model is found; an explicit level does not. See Run Model. |
 | `--pass <a,b,...>` | all | Implemented | Restrict the run to named passes: `deps`, `runtime`, `code`, `data`, `docs`, `agents`, `media`, `governance`. Unknown names exit 2. |
 | `--only-check <id>` | all enabled | Implemented | Repeatable. Stays. It intersects with level and pass. An id that cannot run at the chosen level or pass is exit 2 with the level it needs, never a silent no-op. |
-| `--network` | off | Implemented | Opt-in outbound link and npm registry checks (planned: OSV advisory queries and an EOL-data refresh). Independent of `--level`. A deeper level never turns it on. |
+| `--network` | off | Implemented | Opt-in outbound link, npm registry, and OSV advisory checks, plus an endoflife.date refresh. Independent of `--level`. A deeper level never turns it on. `public-readiness` uses it only to ask GitHub whether a same-org repository is public. |
 | `--endpoint <url>` | via `ollanet` | Implemented | Direct OpenAI-compatible `/v1` base URL; overrides discovery. Used at Level 2+. |
 | `--host <target>` | auto | Implemented | `ollanet` alias, tailnet machine name, or `host:port`. Used at Level 2+. |
 | `--model <name>` | via `ollanet` | Implemented | Model for Stage 1, Stage 2, and Stage 3. |
@@ -239,7 +239,9 @@ Flags below are in the engine unless a row still says Planned. `--checks` is not
 | `--resume` | off | Implemented | Skip files whose stored result is `ok`, whose SHA-1 matches, and whose stored level and passes cover the request. A Level 1 result does not satisfy Level 2. Advisory rows on a skipped lockfile are still refreshed. |
 | `--limit <N>` | none | Implemented | Cap files processed. Planned: at Level 2+ the cap applies after priority ranking, not path order. |
 | `--min-confidence` | `0.65` | Implemented | Hide lower-confidence judgment candidates from totals. |
-| `--fail-on <severity>` | off | Implemented | Exit 4 in CI if confirmed findings meet `high`, `medium`, or `low`. It counts only what ran, so CI passes `--level 1` explicitly. |
+| `--fail-on <severity>` | off | Implemented | Exit 4 in CI if confirmed findings meet `high`, `medium`, or `low`. It counts only what ran, so CI passes `--level 1` explicitly. It does not count advisories. `public-readiness` info findings do not meet the threshold. |
+| `--going-public` | off | Implemented | Run `public-readiness`. Also enabled by config `public_readiness: true` (or an object). Offline at Level 1. Does not turn on `--network`. |
+| `--history` | off | Implemented | With `public-readiness`, scan past revisions (`git log -p`, read-only) for absolute paths and private hostnames. A hit stays in history until that history is rewritten. |
 | `--fail-on-advisory <severity>` | off | Implemented | Exit 4 if a `known-advisories` finding meets `low`, `moderate`, `high`, or `critical`. `--fail-on` never counts advisories. Counts every current advisory at or above the severity, new or not. Needs `--network` and the `deps` pass. |
 | `--baseline <dir>` | previous run in the same runs dir | Implemented | Compare against a different previous run: a runs directory (`evergreen-all`), a run directory (`evergreen`), or an `advisories.json`. Never modifies it. |
 | `--no-cache` | off | Implemented | Neither read nor write the OSV cache. |
@@ -248,7 +250,7 @@ Flags below are in the engine unless a row still says Planned. `--checks` is not
 | `--max-tokens <N>` | `2048` | Implemented | Completion cap per model call. Missing from earlier drafts of this table. |
 | `--dry-run` | off | Implemented | Print eligible files, pass counts, byte totals, the judgment file list, and `estimated_model_calls` as JSON. It does not resolve a model and does not fall back. |
 
-`evergreen models` prints the discovered servers and models as JSON and exits 1 when none are available. `evergreen-all` takes `--workspace <dir>` (required), `--runs <dir>` (default `./runs`), `--resume`, `--plan` (print per-repo file and byte counts, then stop), and passes any other flag through to `evergreen`. Planned: it also takes `--baseline`, and writes the advisory rollup (see Known advisories).
+`evergreen models` prints the discovered servers and models as JSON and exits 1 when none are available. `evergreen-all` takes `--workspace <dir>` (required), `--runs <dir>` (default `./runs`), `--resume`, `--plan` (print per-repo file and byte counts, then stop), and passes any other flag through to `evergreen`. It also takes `--baseline` and writes the advisory rollup (see Known advisories). `--going-public` and `--history` pass through to each repo.
 
 The workspace bin is `evergreen-all`, not `sweep-all`, so it can be installed beside BugSweeper. It passes `--level` and `--pass` through, and follows the same default and fallback rules as `evergreen` (a bare run is Level 2, falling back to Level 1 without a model). Exit codes match `bugsweeper` (`0` success, `1` error, `2` usage error, `3` aborted after 5 consecutive endpoint failures, `130` on interrupt), with `4` reserved for `--fail-on` and `--fail-on-advisory`. `2` also covers an unknown level or pass, or an `--only-check` id that cannot run under the chosen level and pass. Exit `0` is also the result of a defaulted-level fallback to Level 1; an explicit level with no model is exit `1`.
 
@@ -281,6 +283,8 @@ The Level column is how the engine selects the check: it runs when the run level
 | `terminology-drift` | Judgment | `docs` | 3 | Retired product names, old domain vocabulary, or superseded mental models in docs and ADRs. |
 | `code-fossil` | Judgment | `code` | 3 | Single-file compatibility shims, polyfills, or legacy idioms superseded by the repo's target runtime. |
 | `governance-drift` | Judgment | `governance` | 2, 3 | Outdated `SECURITY.md` version tables, issue templates, and stale `package.json` metadata. |
+| `known-advisories` | Advisory | `deps` | 1 + `--network` | Installed versions from lockfiles with a published OSV advisory. Own severity, runtime or dev scope, kept out of the freshness score. See Known advisories. |
+| `public-readiness` | Visibility | `governance` | 1, opt-in | Machine paths, tailnet and local hostnames, internal records, and a publishable package with no `files` allowlist. Public websites are ignored. Same-org GitHub links are info (`unverified`) without `--network` and do not fail `--fail-on`. With `--network`, a 200 is not a finding and a 404 (private or missing) is. Runs only with `--going-public` or config `public_readiness`. `--history` reads `git log -p` for paths and hostnames and says a history rewrite is required. Secrets are out of scope. Kept out of the freshness score. |
 
 The judgment checks are implemented but have not been run against a live model. Each one is one id in a single generic Stage 1 prompt; none has its own rubric yet.
 
@@ -292,7 +296,6 @@ The judgment checks are implemented but have not been run against a live model. 
 | `unneeded-polyfill` | Mechanical | `deps` | 1 | Polyfill or helper packages the declared runtime already ships (for example a fetch shim when `engines.node` is 18 or newer). |
 | `outdated-deps` | Network | `deps` | 1 + `--network` | Major versions behind, and last publish older than N months. |
 | `archived-deps` (extended) | Network | `deps` | 1 + `--network` | Remove the 15-dependency cap. Add PyPI, Go, and Cargo. Detect archived upstream repos, not only npm's flag. |
-| `known-advisories` | Network (advisory lane) | `deps` | 1 + `--network` | Installed dependency versions, read from lockfiles, that have a published advisory in OSV. Deterministic, no model, queries OSV's public API directly. Own severity, tagged runtime or dev, kept out of the freshness score. Level 2 adds a reachability step. See Known advisories. |
 | `eol-runtime-ci` (extended) | Mechanical, Network | `runtime` | 1 | Node 24 and later, Python, Go, Ruby, PHP. Evaluate range pins like `>=20`. Optional refresh from endoflife.date behind `--network`, with the static table as the offline fallback. |
 | `legacy-tool-config` | Mechanical | `runtime` | 1 | Configs in retired formats: for example `.travis.yml`, `tslint.json`, `.eslintrc*` where flat config is the norm. |
 | `agent-dead-refs` | Mechanical | `agents` | 1 | Paths and package scripts named in agent files that no longer exist. A cheap offline subset of `agent-context-rot`. Not from the first audit; proposed here. |
@@ -305,7 +308,7 @@ The judgment checks are implemented but have not been run against a live model. 
 | `deps` and `data` passes | Infrastructure | n/a | all | New surfaces in `summary.json`, the heatmap, and the findings filters. |
 | `--level`, `--pass`, run record | Infrastructure | n/a | all | The run model itself. |
 
-### Known advisories (planned)
+### Known advisories
 
 `known-advisories` asks whether the version a repo actually installs has a published security advisory. A dependency with a known exploit is stale in the most literal sense, and the check is shaped like `archived-deps`: deterministic, no model, seconds, usable in CI, and only with `--network`. Evergreener reports advisories. It is not a security tool (see Non-goals).
 
@@ -316,7 +319,7 @@ The judgment checks are implemented but have not been run against a live model. 
 - **Runtime versus dev:** each finding carries `scope`: `runtime` (reachable from production dependencies in the lockfile graph), `dev` (only through dev dependencies), or `unknown`. This is the lockfile-graph equivalent of `pnpm why --prod`.
 - **Level 2 reachability (planned):** for `runtime` findings, trace the path from a direct production dependency, as `pnpm why --prod` does, and check with the repo tools whether shipped code imports the package. The result is a `reachability` field. It adds context and never removes a finding.
 - **Network honesty:** a run without `--network` says plainly that advisories were **not checked**: a line on stderr (`advisories: NOT CHECKED (--network not passed). A clean result does not mean there are no known vulnerabilities.`), a line at the top of `EVERGREEN.md`, and `advisories.checked: false` with a reason in the run record. The same applies when OSV is unreachable (`checked: false`), or when part of the work could not be done: an unsupported lockfile format, or rate limiting that outlasted the retries (`checked: "partial"`, with the unscanned lockfiles listed in `not_scanned`). A clean run is never presented as "safe".
-- **CI:** advisories do not affect `--fail-on`. `--fail-on-advisory <severity>` (planned) exits 4 when any current advisory meets the severity, whether or not it is new.
+- **CI:** advisories do not affect `--fail-on`. `--fail-on-advisory <severity>` exits 4 when any current advisory meets the severity, whether or not it is new.
 
 #### What the scan can see
 
@@ -493,21 +496,25 @@ Optional read-only repo config (`evergreener.config.json`). `level` and `passes`
     }
   ],
   "model": {
-    "host": "sams-macbook-pro",
+    "host": "my-macbook",
     "name": "Qwen4-35B-A3B-oQ4e-mtp"
+  },
+  "public_readiness": {
+    "placeholders": ["/Users/username/", "/home/username/"],
+    "private_terms": ["my-macbook"]
   }
 }
 ```
 
 | Artifact | Location | Purpose |
 | --- | --- | --- |
-| `EVERGREEN.md` | `runs/<repo>/` | Human report. Opens with the run label (level, passes, network, model, what was not examined), then Mechanical (verifiable), Confirmed judgment, Uncertain, and Rejected. A report with no findings still states the level and the checks that did not run. Planned: a separate Advisories section, or a line saying advisories were not checked. |
-| `summary.json` | `runs/<repo>/` | Written today: `repo`, `repoRoot`, `generated_at`, `model`, `eligible`, `scanned_ok`, `errored`, `pending`, counts by lane and severity (`mechanical`, `confirmed`, `uncertain`, `rejected`, `unverified`), and `surfaces`. Planned: per-pass freshness scores (`null` for a pass that was not examined), a separate `advisories` block (`known-advisories` only: checked or not, counts by advisory severity and by runtime or dev scope), and the `run` record: level, passes, pass status, network, stages, checks run and not run, coverage, and a one-line label. See Run Model. Today the scores cover four surfaces (code, docs, agent context, CI) and there is no `run` record. |
+| `EVERGREEN.md` | `runs/<repo>/` | Human report. Opens with the run label (level, passes, network, model, what was not examined), then Mechanical (verifiable), Confirmed judgment, Uncertain, and Rejected. A separate Advisories section says what was found, or that advisories were not checked. A Public readiness section says the check is out of scope for secrets (use gitleaks or trufflehog) and lists visibility findings when `--going-public` or `public_readiness` was set. |
+| `summary.json` | `runs/<repo>/` | `repo`, `repoRoot`, `generated_at`, `model`, `eligible`, `scanned_ok`, `errored`, `pending`, counts by lane and severity (`mechanical`, `confirmed`, `uncertain`, `rejected`, `unverified`), per-pass `surfaces` (`null` when a pass was not examined), the `run` record, and an `advisories` block (`checked`, reason, counts by advisory severity and by runtime or dev scope). Advisory findings never enter `surfaces`. `public_readiness` is a separate block (`checked`, counts, unverified repos, and the secrets note) and does not enter `surfaces` either. |
 | `files/*.json` | `runs/<repo>/files/` | One record per scanned file: `file`, `sha1`, `status` (`ok` or `error`), `surface`, and `findings`. Each finding has `lane`, `check`, `severity`, `confidence`, `file`, `lines`, `title`, `surface`, `age_days`, `evidence`, `suggested_update`, and, for judgment findings, `verification`. Planned: `level`, `passes`, and engine version per file, used by `--resume`. |
 | `.evergreener-triage.json` | `runs/` | UI triage states (`open`, `refreshed`, `still-current`, `wontfix`) and notes, kept outside the repo. |
 | `SUMMARY.md` | `runs/` | Workspace rollup from `evergreen-all`: a status line and a repo and file-count table today. Planned: leads with new and resolved since the last run, then per-repo freshness scores, the run label, and an Advisories section. |
-| `advisories.json` | `runs/` | Planned. Workspace advisory rollup merged by ecosystem, package, installed version, and advisory ID, with new, resolved, and unchanged, and `not_scanned`. |
-| `.history/` | `runs/` | Planned. The last 12 previous `advisories.json` files, used as baselines. |
+| `advisories.json` | `runs/` | Workspace advisory rollup from `evergreen-all`, merged by ecosystem, package, installed version, and advisory ID, with new, resolved, and unchanged, and `not_scanned`. |
+| `.history/` | `runs/` | The last 12 previous `advisories.json` files, used as baselines. |
 | `.cache/osv/` | `runs/` or the user cache dir | Planned. OSV query and detail cache, 24-hour TTL. Outside every scanned repo. |
 
 Inline freshness annotations such as `<!-- evergreen: verify-by 2027-06 -->` are honored by the mechanical pass so teams can explicitly mark volatile facts, pricing, or temporary workarounds to resurface on schedule.
@@ -550,7 +557,7 @@ evergreener/
 - **In v1 — Docs:** FilePress site at `site/` for `evergreener.dev`, matching `ollanet`'s `filepress.config.ts` and `wrangler.jsonc` setup for Cloudflare Pages with guides for install, CLI, checks, `ollanet` setup, config, and CI.
 - **In v1 — Packaging:** Public MIT npm package with zero hardcoded workspace defaults; `evergreen-all` reads workspace and model settings from flags, `evergreener.config.json`, or `ollanet` discovery.
 - **In v1 — Run model:** `--level` and `--pass` with the run record. All four levels are in the engine, including Level 4 and its checks (`outdated-approach`, `aging-data-model`). The default is Level 2 with a fallback to Level 1. `--checks` is removed, not aliased.
-- **Non-goal — a full security tool:** Evergreener reports known advisories (`known-advisories`, planned) because a dependency with a published exploit is stale. It does not try to be a security scanner: no automatic fixes or upgrade PRs, no license scanning, no secret scanning, no code-level vulnerability analysis, and no advisory data of its own beyond what OSV returns.
+- **Non-goal — a full security tool:** Evergreener reports known advisories (`known-advisories`) because a dependency with a published exploit is stale. It does not try to be a security scanner: no automatic fixes or upgrade PRs, no license scanning, no secret scanning, no code-level vulnerability analysis, and no advisory data of its own beyond what OSV returns. `public-readiness` is a visibility check for a repository that is about to be public (local paths, private hostnames, same-org links, internal records, npm `files`). It does not scan for secrets. Use gitleaks or trufflehog for that.
 - **Post-v1 — Deferred:** Automatic fix PRs and hosted GitHub App. Keep v1 strictly read-only and local-first; revisit optional `--fix` patch generation after real-world signal quality is proven.
 
 
