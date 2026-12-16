@@ -1,6 +1,6 @@
 # Evergreener - Project Context Prompt
 
-Evergreener is a public, local-first freshness scanner. It reports anything in a repo that has gone stale: dependencies, outdated approaches and idioms, aging data structures, EOL runtimes and CI pins, docs, agent instructions, and project facts. The engine covers part of that today (see README, "Coverage today"). BugSweeper is the private sibling and looks for bugs. Do not copy BugSweeper's `private: true` package rule.
+Evergreener is a public, local-first freshness scanner. It reports anything in a repo that has gone stale: dependencies, outdated approaches and idioms, aging data structures, EOL runtimes and CI pins, docs, agent instructions, and project facts. The check catalog is in the README under "Coverage today". [BugSweeper](https://github.com/Catalyst-Forge-LLC/bugsweeper) looks for bugs. Do not mark this package `private: true`.
 
 The hero flow is `evergreen ./my-repo` (Level 2, falling back to Level 1 when no model is found) or `evergreen ./my-repo --level 1`, writing `EVERGREEN.md`, `summary.json`, and `files/*.json` outside the repo, then reading them in the dashboard at `http://127.0.0.1:5215`.
 
@@ -19,12 +19,12 @@ The hero flow is `evergreen ./my-repo` (Level 2, falling back to Level 1 when no
 ## Project Structure
 
 ```
-engine/          evergreen.mjs, evergreen-all.mjs, mechanical.mjs, repo-tools.mjs, ollanet-bridge.mjs
+engine/          CLI, mechanical checks, repo-facts, xFacts, advisories, public-readiness, repo tools, ollanet discovery
 src/routes/      /, /findings, /sweep, and /api/*
 src/lib/         snapshot loading, triage, sweep spawn
 fixtures/        demo-runs and sample-src so the UI works on clone
 site/            FilePress docs. pnpm ship delegates here
-tests/           jail, mechanical checks, report shape, demo loader
+tests/           vitest for mechanical checks, judgment, ollanet, xFacts, advisories, public-readiness, and runs
 docs/            v1 spec and the locked Phase 1 brief
 ```
 
@@ -41,7 +41,7 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 
 ## Key Architectural Decisions
 
-- **DECIDED: Phase 1 — Public product.** MIT npm package from the repo root. BugSweeper stays private. WHY: the v1 spec and the operator lock say so.
+- **DECIDED: Phase 1 — Public product.** MIT npm package from the repo root. [BugSweeper](https://github.com/Catalyst-Forge-LLC/bugsweeper) is a separate repository. WHY: the v1 spec and the operator lock say so.
 - **DECIDED: Phase 1 — Read-only and offline by default.** Never write inside the scanned repo. `--out` inside the repo is exit 2. Secret-like files are refused. Network checks require `--network`. WHY: a surprise write or a surprise HTTP call breaks the product.
 - **DECIDED: Phase 1 — evergreen-all.** The workspace bin is not `sweep-all`. WHY: BugSweeper already publishes `sweep-all`.
 - **DECIDED: Phase 1 — Local files, no database.** WHY: scan state is private to the machine.
@@ -72,7 +72,7 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 
 ### In Progress
 
-- Judgment tool loop is implemented and tested against a mocked model. It has not been run against a live local model.
+- Judgment calls are implemented. The Vitest suite uses a mocked model. A live local model runs Levels 2 and 3 when `--endpoint` and `--model` are set, or when ollanet discovery finds a model.
 - FilePress guides live in `site/pages/` (`/install`, `/cli`, `/checks`, `/ollanet`, `/config`, `/ci`). The site has not been shipped.
 - Levels 1–4, passes, `known-advisories`, and the workspace advisory rollup are in the engine. `pnpm verify` covers them with fixtures and mocked HTTP.
 

@@ -16,20 +16,19 @@ Architecture, CLI, check catalog, `ollanet` integration, and repo layout for [ev
 
 ## Status
 
-This document is the plan plus a record of what exists. As of 2026-12-14 the project is scaffolded, not shipped.
+This document is the plan plus a record of what exists. The engine is on `main` at version 0.2.0. The npm package and the Pages project are not shipped.
 
-**Built (in the repo, local only):**
+**Built:**
 - The engine: `evergreen` and `evergreen-all`, mechanical checks, opt-in network checks, `known-advisories` (OSV, lockfiles, cache, workspace rollup), the jailed repo tools, and the optional ollanet bridge.
 - The run model: `--level` 1–4, `--pass`, the run record (`level`, `level_requested`, `level_source`, `fallback_reason`, `passes`, null scores for unexamined passes). `--checks` is removed. The default is Level 2, with the specified fallback to Level 1 when no model is found.
 - Repo-facts, file triage, `--untouched-for`, Level 3 second opinion, and Level 4 `outdated-approach` / `aging-data-model`. Tests use mocked HTTP and a mocked model. They do not call live OSV or a live model.
+- Judgment Levels 2 and 3 have been run against a local model (`--endpoint` and `--model`, or ollanet when discovery finds one). Level 4 is covered by the mocked endpoint.
 - xFacts label checks, offline at Level 1: `xfacts-label-drift` and `featurefacts-drift`. Level 2 may also judge `APP_FACTS.md` prose (`xfacts-prose`). A missing `APP_FACTS.md` is reported only when `xfacts.expect` includes `appfacts`, and that finding is severity `info` (it does not change the freshness score).
 - Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`, workspace `advisories.json`) and the read-only SvelteKit dashboard (pass heatmap, including "not examined", plus an advisories column).
 - A Vitest suite and the FilePress docs in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
 
-**Not built or not verified:**
-- **The judgment path has not been run against a real local model.** Stage 1, the skeptic, the second opinion, and Level 4 are covered by a mocked endpoint (`TODO.md`).
-- **GitHub repository exists** at `Catalyst-Forge-LLC/evergreener`. This engine work is on a branch and is not merged to `main`.
-- **Not published to npm.** The package is unpublished.
+**Not built:**
+- **Not published to npm.** The package is unpublished. The repository is [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener).
 - **evergreener.dev is registered on Cloudflare.** The Pages project `evergreener` is not created yet. Do not run `pnpm ship` yet.
 - **LocalHelm enrollment** waits for a release.
 
@@ -105,16 +104,14 @@ Rules:
 - An explicit `--level 2`, `3`, or `4` (or a config `level`) with no model does **not** fall back. It exits 1 with the same guidance, because an explicit request should not quietly become something weaker.
 - **CI must pass `--level 1` explicitly**, so the job behaves the same on every machine whether or not a model is reachable. All CI examples in the docs do.
 
-### Repo-facts block (planned, Level 2+)
+### Repo-facts block (Level 2+)
 
-Built offline from tracked manifests and sent with every Stage 1 call so the model judges against ground truth instead of guessing:
+Built offline from tracked files and sent with every Stage 1 call so the model judges against ground truth instead of guessing:
 
-- Today's date and the file's last commit date (sent today).
-- Declared runtimes: `engines`, `.nvmrc`, `.tool-versions`, Dockerfile `FROM`, `requires-python`, the `go` directive, `rust-version` (not sent today).
-- Direct dependency names and declared versions from `package.json`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml` (not sent today).
-- Framework majors inferred from the above. At Level 4, resolved versions from lockfiles.
-
-Today the engine sends only the date and the commit date, although the Stage 1 prompt refers to manifest versions.
+- Today's date and the file's last commit date.
+- Declared runtimes: `package.json` `engines`, `.nvmrc`, `.node-version`, `.python-version`, `.ruby-version`, `.tool-versions`, Dockerfile `FROM`, `requires-python`, the `go` directive, and `rust-version` from `pyproject.toml` or `Cargo.toml`.
+- Direct dependency names and declared versions from `package.json`, `requirements*.txt`, and `go.mod`.
+- Framework majors inferred from those dependencies. At Level 4, resolved versions from npm lockfiles (`package-lock.json` and `npm-shrinkwrap.json`).
 
 ### Passes (surfaces)
 
@@ -266,12 +263,12 @@ The Level column is how the engine selects the check: it runs when the run level
 | --- | --- | --- | --- | --- |
 | `eol-runtime-ci` | Mechanical | `runtime` | 1 | EOL Node in `engines.node` (plain version pins, not ranges) and workflow `node-version`; `actions/checkout` and `actions/setup-node` below v4; the `ubuntu-20.04` runner. Node only; the EOL table is hardcoded and stops at Node 22. |
 | `env-example-drift` | Mechanical | `runtime` | 1 | Keys in `.env.example` no longer read in code, or env vars read in code but undocumented. |
-| `closed-todo` | Mechanical | `code` (by file) | 1 | `TODO` or `FIXME` lines with a passed date or a backticked path that is no longer tracked. |
+| `closed-todo` | Mechanical | `code` (by file) | 1 | `TODO` or `FIXME` comments with a passed date or a backticked path that is no longer tracked. A filename such as `TODO.md` is not a comment. `tests/` and `fixtures/` are skipped. |
 | `stale-media` | Mechanical | `media` | 1 | README Markdown images last committed 180 or more days before the newest code. |
 | `inactive-codeowners` | Mechanical | `governance` | 1 | `CODEOWNERS` paths that are missing or untouched for a year. Handles are not checked. |
-| `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason, and past dates in fixtures. |
-| `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. |
-| `xfacts-label-drift` | Mechanical | `docs` | 1 | `APP_FACTS.md` frontmatter versus package manifests, LICENSE, and `generated.date`. A missing file is an info finding only when `xfacts.expect` includes `appfacts`. Does not recompute `inputs_fingerprint`. |
+| `past-test-dates` | Mechanical | `code` | 1 | Skipped tests with no reason outside `tests/` and `fixtures/`, and past dates in fixture files. |
+| `verify-by` | Mechanical | by file | 1 | `<!-- evergreen: verify-by 2027-06 -->` annotations that have come due. `tests/` and `fixtures/` are skipped. |
+| `xfacts-label-drift` | Mechanical | `docs` | 1 | `APP_FACTS.md` frontmatter versus the root manifest and workspace packages (not a nested `site/` or `docs/` package), LICENSE, and `generated.date`. A missing file is an info finding only when `xfacts.expect` includes `appfacts`. Does not recompute `inputs_fingerprint`. |
 | `featurefacts-drift` | Mechanical | `docs` | 1 | `FEATURE_FACTS.md` versus `.featurefacts/manifest.json` (projection fingerprint and artifact sha256) and listed commands, bins, and routes. |
 | `xfacts-prose` | Judgment | `docs` | 2 | Optional. On `APP_FACTS.md` only, whether the prose still matches the README and the repo-facts block. |
 | `dead-links` | Network | `docs` | 1 + `--network` | Markdown links returning 404 or 410 (first 20 unique URLs, HEAD only). |
@@ -286,7 +283,7 @@ The Level column is how the engine selects the check: it runs when the run level
 | `known-advisories` | Advisory | `deps` | 1 + `--network` | Installed versions from lockfiles with a published OSV advisory. Own severity, runtime or dev scope, kept out of the freshness score. See Known advisories. |
 | `public-readiness` | Visibility | `governance` | 1, opt-in | Machine paths, tailnet and local hostnames, internal records, and a publishable package with no `files` allowlist. Public websites are ignored. Same-org GitHub links are info (`unverified`) without `--network` and do not fail `--fail-on`. With `--network`, a 200 is not a finding and a 404 (private or missing) is. Runs only with `--going-public` or config `public_readiness`. `--history` reads `git log -p` for paths and hostnames and says a history rewrite is required. Secrets are out of scope. Kept out of the freshness score. |
 
-The judgment checks are implemented but have not been run against a live model. Each one is one id in a single generic Stage 1 prompt; none has its own rubric yet.
+The judgment checks are implemented. Levels 2 and 3 have been run against a local model. The Vitest suite uses a mocked model. Each one is one id in a single generic Stage 1 prompt; none has its own rubric yet.
 
 ### Planned
 
@@ -459,7 +456,7 @@ The workspace-level `<runs>/advisories.json` (one merged row shown):
 
 ### Repo facts
 
-Stage 1 is meant to receive today's date, manifest and runtime versions, and recent commit dates, so the model judges staleness against ground truth. Only the date and the file's last commit date are sent today. See Run Model, Repo-facts block.
+Stage 1 receives today's date, declared runtimes, direct dependency versions, and the file's last commit date, built offline from the tracked manifests. See Run Model, Repo-facts block.
 
 ## Local AI via `ollanet`
 

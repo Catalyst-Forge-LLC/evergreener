@@ -225,11 +225,30 @@ const PM_BUILTINS = new Set([
   "version", "view", "whoami", "why", "yarn",
 ]);
 
+function isSamplePath(rel) {
+  const parts = String(rel || "").replace(/\\/g, "/").split("/");
+  return parts.some((part) => part === "tests" || part === "fixtures" || part === "demo-runs" || part === "__fixtures__" || part === "testdata");
+}
+
 function isAgentDoc(rel) {
   if (!isAgentPath(rel)) return false;
-  if (rel === "engine/mechanical.mjs" || rel.endsWith("/mechanical.mjs") && rel.includes("/engine/")) return false;
-  const parts = rel.split("/");
-  return !parts.some((part) => part === "tests" || part === "fixtures" || part === "demo-runs" || part === "__fixtures__" || part === "testdata");
+  if (rel === "engine/mechanical.mjs" || (rel.endsWith("/mechanical.mjs") && rel.includes("/engine/"))) return false;
+  return !isSamplePath(rel);
+}
+
+function lineHasTodo(line) {
+  const withoutNames = String(line).replace(/\b(?:TODO|FIXME)\.md\b/g, "");
+  return /\b(TODO|FIXME)\b/.test(withoutNames);
+}
+
+function todoPathToken(line) {
+  const match = String(line).match(/`([^`\n]*)`/);
+  if (!match) return null;
+  const raw = match[1].trim();
+  if (!raw || /[\s${}()]/.test(raw)) return null;
+  const token = raw.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  if (!/^[\w.@+-]+(?:\/[\w.@+-]+)+$/.test(token)) return null;
+  return token;
 }
 
 function posixJoin(dir, rel) {
@@ -490,10 +509,10 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
 
   if (enabled("closed-todo")) {
     for (const file of files) {
-      if (!allow(file, "closed-todo")) continue;
+      if (!allow(file, "closed-todo") || isSamplePath(file.path)) continue;
       const lines = file.text.split(/\r?\n/);
       lines.forEach((line, index) => {
-        if (!/\b(TODO|FIXME)\b/.test(line)) return;
+        if (!lineHasTodo(line)) return;
         const dated = line.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
         if (dated && dated[1] < day) {
           out.push(finding({
@@ -507,16 +526,16 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
             age_days: ageDays(dated[1], now),
           }));
         }
-        const ref = line.match(/`([^`]+)`/);
-        if (ref && /[\\/]/.test(ref[1]) && !tracked.has(ref[1].replace(/\\/g, "/"))) {
+        const token = todoPathToken(line);
+        if (token && !tracked.has(token)) {
           out.push(finding({
             check: "closed-todo",
             file: file.path,
             surface: surfaceOf(file),
             title: `TODO points at a missing path`,
             lines: String(index + 1),
-            evidence: `${line.trim().slice(0, 180)} — \`${ref[1]}\` is not a tracked file.`,
-            suggested_update: `Update the TODO. \`${ref[1]}\` is not in this repo.`,
+            evidence: `${line.trim().slice(0, 180)} — \`${token}\` is not a tracked file.`,
+            suggested_update: `Update the TODO. \`${token}\` is not in this repo.`,
           }));
         }
       });
@@ -601,7 +620,8 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
       if (!allow(file, "past-test-dates")) continue;
       const lines = file.text.split(/\r?\n/);
       const isTest = /\.(test|spec)\./.test(file.path) || file.path.includes("__tests__/");
-      if (isTest) {
+      // tests/ and fixtures/ hold the check's own examples and deliberate skips.
+      if (isTest && !isSamplePath(file.path)) {
         lines.forEach((line, index) => {
           if (!/\b(it|test|describe)\.skip\b|\bxit\b|\bxtest\b|pytest\.mark\.skip/.test(line)) return;
           const around = [lines[index - 1] ?? "", line, lines[index + 1] ?? ""].join(" ");
@@ -639,7 +659,7 @@ export function runMechanical({ files, now = new Date(), dates = {}, network = f
   if (enabled("verify-by")) {
     const re = /evergreen:\s*verify-by\s+(20\d{2}-\d{2}(?:-\d{2})?)/g;
     for (const file of files) {
-      if (!allow(file, "verify-by")) continue;
+      if (!allow(file, "verify-by") || isSamplePath(file.path)) continue;
       let match;
       while ((match = re.exec(file.text))) {
         const raw = match[1];

@@ -33,12 +33,12 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 | `eol-runtime-ci` | 1 | runtime | Implemented. Node ranges, Python, Go, Ruby, PHP, Docker `FROM`, `.tool-versions`, workflow pins, `checkout` and `setup-node` below v4, `ubuntu-20.04`. Optional endoflife.date refresh with `--network` |
 | `env-example-drift` | 1 | runtime | Implemented |
 | `legacy-tool-config` | 1 | runtime | Implemented. `.travis.yml`, `tslint.json`, `.eslintrc*`, AppVeyor, JSHint |
-| `closed-todo` | 1 | by file | Implemented. Passed dates and missing paths |
-| `past-test-dates` | 1 | code | Implemented. Skips with no reason, past fixture dates |
+| `closed-todo` | 1 | by file | Implemented. Passed dates and missing paths. Skips `tests/` and `fixtures/`. A `TODO.md` filename is not a comment |
+| `past-test-dates` | 1 | code | Implemented. Skips with no reason outside `tests/` and `fixtures/`, past fixture dates |
 | `stale-media` | 1 | media | Implemented. README Markdown images only |
 | `inactive-codeowners` | 1 | governance | Implemented. Paths only |
-| `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->` |
-| `xfacts-label-drift` | 1 | docs | Implemented. `APP_FACTS.md` versus manifests, license, and `generated.date`. Missing file is info, and only when `xfacts.expect` includes `appfacts` |
+| `verify-by` | 1 | by file | Implemented. `<!-- evergreen: verify-by 2027-06 -->`. Skips `tests/` and `fixtures/` |
+| `xfacts-label-drift` | 1 | docs | Implemented. `APP_FACTS.md` versus the root manifest and workspace packages, not a nested `site/` or `docs/` package. License and `generated.date` too. Missing file is info, and only when `xfacts.expect` includes `appfacts` |
 | `featurefacts-drift` | 1 | docs | Implemented. Manifest fingerprint and sha256, plus listed bins, commands, and routes |
 | `xfacts-prose` | 2 | docs | Implemented. Optional judgment of `APP_FACTS.md` prose. Tests use a mocked model |
 | `agent-dead-refs` | 1 | agents | Implemented. Missing paths and package scripts named in agent files |

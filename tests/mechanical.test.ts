@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { runDepChecks } from "../engine/deps.mjs";
 import { runMechanical } from "../engine/mechanical.mjs";
@@ -68,6 +69,30 @@ describe("mechanical checks", () => {
       files: [{ path: "README.md", text: "<!-- evergreen: verify-by 2027-06 -->\n" }],
     });
     expect(findings).toEqual([]);
+  });
+
+  it("skips sample trees, TODO.md filenames, and the checker's own template", () => {
+    const checker = fs.readFileSync(new URL("../engine/mechanical.mjs", import.meta.url), "utf8");
+    const findings = runMechanical({
+      now,
+      only: new Set(["closed-todo", "verify-by", "past-test-dates"]),
+      files: [
+        { path: "engine/mechanical.mjs", text: checker },
+        { path: "docs/v1-spec.md", text: "Covered by a mocked endpoint (`TODO.md`). Noted on 2020-01-01.\nSee TODO.md.\n" },
+        { path: "tests/stale.test.ts", text: "it.skip('old', () => {});\n// TODO(2020-01-01): see `docs/gone.md`\n" },
+        { path: "fixtures/sample-src/grove/README.md", text: "Coming soon in 2024.\n\nPricing <!-- evergreen: verify-by 2020-01 -->\n" },
+        { path: "src/live.test.ts", text: "it.skip('later', () => {});\n" },
+        { path: "src/app.ts", text: "// TODO(2020-01-01): see `docs/gone.md`\n// TODO: also read `TODO.md`\n" },
+      ],
+    });
+    const hit = findings.map((item) => item.file);
+    expect(hit).not.toContain("engine/mechanical.mjs");
+    expect(hit).not.toContain("docs/v1-spec.md");
+    expect(hit).not.toContain("tests/stale.test.ts");
+    expect(hit).not.toContain("fixtures/sample-src/grove/README.md");
+    expect(findings.filter((item) => item.file === "src/live.test.ts").map((item) => item.check)).toEqual(["past-test-dates"]);
+    const todos = findings.filter((item) => item.file === "src/app.ts" && item.check === "closed-todo");
+    expect(todos.map((item) => item.title)).toEqual(["TODO date 2020-01-01 has passed", "TODO points at a missing path"]);
   });
 });
 
