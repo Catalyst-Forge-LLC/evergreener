@@ -103,30 +103,37 @@ describe("public-readiness report", () => {
     expect(totals.mechanical.medium).toBe(0);
   });
 
-  it("reports unverified same-org links offline, a 404 with network, internal records, and a missing files allowlist", async () => {
+  it("treats public sites and public repos as clean, and unverified GitHub links as info", async () => {
     const org = "ExampleOrg";
     const hidden = "private-tool";
-    const url = "https://github.com/" + org + "/" + hidden;
+    const pub = "public-tool";
+    const hiddenUrl = "https://github.com/" + org + "/" + hidden;
+    const publicUrl = "https://github.com/" + org + "/" + pub;
+    const site = "https://ollanet.dev/";
     const files = [
       { path: "package.json", text: JSON.stringify({ name: "demo", repository: { url: "https://github.com/" + org + "/demo" } }) },
-      { path: "README.md", text: `See ${url}\n` },
+      { path: "README.md", text: `See ${hiddenUrl}\nSee ${publicUrl}\nSee ${site}\n` },
       { path: "appledger/records/session/session-1.md", text: "---\nvisibility: internal\nkind: session\n---\nnotes\n" },
       { path: "apps/web/package.json", text: '{ "name": "web", "private": true }\n' },
     ];
     const offline = await runPublicReadiness({ files, network: false, fetchImpl: null, origin: "" });
     expect(offline.block.secrets).toMatch(/gitleaks or trufflehog/);
-    expect(offline.block.counts.info).toBe(1);
-    const unverified = offline.findings.find((item) => item.title.includes("unverified"));
-    expect(unverified?.severity).toBe("low");
-    expect(unverified?.evidence).toContain("unverified");
+    const unverified = offline.findings.filter((item) => item.title.includes("unverified"));
+    expect(unverified.length).toBe(2);
+    expect(unverified.every((item) => item.severity === "info")).toBe(true);
+    expect(offline.findings.some((item) => String(item.evidence).includes("ollanet.dev"))).toBe(false);
+    expect(offline.block.counts.low).toBe(0);
     expect(offline.findings.some((item) => item.title.includes("files allowlist"))).toBe(true);
     expect(offline.findings.some((item) => item.file === "apps/web/package.json")).toBe(false);
 
-    const fetchImpl = async (target: string) => ({ status: target.includes(hidden) ? 404 : 200 });
+    const fetchImpl = async (target: string) => ({ status: String(target).includes(hidden) ? 404 : 200 });
     const online = await runPublicReadiness({ files, network: true, fetchImpl, origin: "" });
-    const missing = online.findings.find((item) => item.title.includes("not public"));
-    expect(missing?.severity).toBe("medium");
-    expect(missing?.evidence).toContain("404");
+    const missing = online.findings.filter((item) => item.title.includes("not public"));
+    expect(missing).toHaveLength(1);
+    expect(missing[0]?.severity).toBe("medium");
+    expect(missing[0]?.evidence).toContain("404");
+    expect(online.findings.some((item) => String(item.evidence).includes(pub))).toBe(false);
+    expect(online.findings.some((item) => String(item.evidence).includes("ollanet.dev"))).toBe(false);
     expect(online.findings.some((item) => item.evidence?.includes("/demo"))).toBe(false);
   });
 
@@ -161,8 +168,8 @@ describe("public-readiness cli", () => {
     dirs.push(parent);
     const repo = path.join(parent, "grove");
     fs.mkdirSync(path.join(repo, "appledger", "records", "session"), { recursive: true });
-    fs.writeFileSync(path.join(repo, "package.json"), '{"name":"grove","files":["README.md"]}\n');
-    fs.writeFileSync(path.join(repo, "README.md"), "hello\n");
+    fs.writeFileSync(path.join(repo, "package.json"), '{"name":"grove","files":["README.md"],"repository":{"url":"https://github.com/ExampleOrg/grove"}}\n');
+    fs.writeFileSync(path.join(repo, "README.md"), "See https://github.com/ExampleOrg/other and https://ollanet.dev/\n");
     fs.writeFileSync(path.join(repo, "appledger", "records", "session", "session-1.md"), "---\nvisibility: internal\nkind: session\n---\n\n");
     git(repo, ["init"]);
     git(repo, ["add", "."]);
@@ -183,6 +190,10 @@ describe("public-readiness cli", () => {
 
     const failed = await runNode([evergreen, repo, "--level", "1", "--only-check", "public-readiness", "--fail-on", "low", "--out", path.join(runs, "fail")]);
     expect(failed.status, failed.stderr + failed.stdout).toBe(0);
+    const failedSummary = JSON.parse(fs.readFileSync(path.join(runs, "fail", "summary.json"), "utf8"));
+    expect(failedSummary.public_readiness.counts.low).toBe(0);
+    expect(failedSummary.public_readiness.counts.info).toBeGreaterThan(0);
+    expect(failedSummary.public_readiness.unverified_repos).toContain("ExampleOrg/other");
   });
 });
 

@@ -568,10 +568,10 @@ export async function runPublicReadiness({
       findings.push(finding({
         file: link.file,
         lines: link.lines,
-        severity: "low",
+        severity: "info",
         title: "Same-org GitHub link is unverified",
-        evidence: `unverified: ${link.url}. Pass --network to check. A 404 means the repository is private or missing.`,
-        suggested_update: "Run again with --network, or drop the link if that repository is not public.",
+        evidence: `unverified: ${link.url}. Pass --network to check. A 404 means the repository is private or missing. Public sites that are not GitHub repositories are not checked here.`,
+        suggested_update: "Run again with --network if you need to know whether that GitHub repository is public. This info finding does not fail --fail-on.",
         visibility_status: "unverified",
       }));
       continue;
@@ -606,10 +606,10 @@ export async function runPublicReadiness({
     findings.push(finding({
       file: link.file,
       lines: link.lines,
-      severity: "low",
+      severity: "info",
       title: "Same-org GitHub link is unverified",
       evidence: `unverified: ${link.url}. GitHub did not return a clear public or 404 response.`,
-      suggested_update: "Check the repository in a browser. A 404 means it is private or missing.",
+      suggested_update: "Check the repository in a browser. A 404 means it is private or missing. This info finding does not fail --fail-on.",
       visibility_status: "unverified",
     }));
   }
