@@ -81,6 +81,25 @@ describe("xfacts-label-drift", () => {
     expect(stale.some((item) => item.title.includes("generated.date"))).toBe(true);
   });
 
+  it("compares the app version with the root and workspace manifests, not a nested site package", () => {
+    const findings = runXFacts({
+      now,
+      enabled,
+      files: [
+        { path: "APP_FACTS.md", text: label(appFront) },
+        { path: "package.json", text: JSON.stringify({ version: "1.2.0", license: "MIT", dependencies: { svelte: "^5.0.0" } }) },
+        { path: "site/package.json", text: JSON.stringify({ name: "bugsweeper-site", version: "0.0.1", private: true }) },
+        { path: "docs/package.json", text: JSON.stringify({ name: "docs", version: "0.0.1" }) },
+        { path: "packages/api/package.json", text: JSON.stringify({ name: "api", version: "9.9.9", license: "MIT" }) },
+      ],
+    });
+    const versionFindings = findings.filter((item) => item.title.includes("version"));
+    expect(versionFindings).toHaveLength(1);
+    expect(versionFindings[0].evidence).toContain("packages/api/package.json is 9.9.9");
+    expect(versionFindings[0].evidence).not.toContain("site/package.json");
+    expect(versionFindings[0].evidence).not.toContain("docs/package.json");
+  });
+
   it("reports a missing APP_FACTS.md only when the repo opts in", () => {
     const silent = runXFacts({ now, enabled, files: [{ path: "README.md", text: "hi\n" }] });
     expect(silent).toEqual([]);

@@ -164,46 +164,139 @@ export function mapScanPayload(payload) {
   });
 }
 
-function defaultGlobalRoots() {
+function quoteCmdArg(value) {
+  const text = String(value);
+  if (text === "") return '""';
+  if (!/[\s"&|<>^%]/.test(text)) return text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function usesCmdShim(bin) {
+  const name = path.win32.basename(String(bin)).toLowerCase();
+  if (name.endsWith(".exe")) return false;
+  if (name.endsWith(".cmd") || name.endsWith(".bat")) return true;
+  return path.win32.extname(name) === "";
+}
+
+/**
+ * How to spawn a package-manager or ollanet binary.
+ * On Windows, npm, pnpm, and ollanet are `.cmd` shims. Node 24 rejects a direct
+ * spawn of `.cmd`/`.bat` (`EINVAL`), and a bare name is `ENOENT` because PATHEXT
+ * is not applied. `cmd.exe /d /s /c` resolves the shim.
+ */
+export function commandInvocation(bin, args, platform = process.platform, comspec = process.env.ComSpec) {
+  const list = [...args];
+  if (platform !== "win32" || !usesCmdShim(bin)) return { file: bin, args: list, windowsVerbatimArguments: false };
+  const command = [bin, ...list].map(quoteCmdArg).join(" ");
+  // windowsVerbatimArguments keeps Node from quoting the command a second time.
+  return { file: comspec || "cmd.exe", args: ["/d", "/s", "/c", `"${command}"`], windowsVerbatimArguments: true };
+}
+
+/** `npm root -g` / `pnpm root -g`, via cmd.exe on Windows. */
+export function defaultGlobalRoots(options = {}) {
+  const platform = options.platform || process.platform;
+  const execImpl = options.execFileSyncImpl || execFileSync;
   const roots = [];
   for (const bin of ["npm", "pnpm"]) {
     try {
-      const out = execFileSync(bin, ["root", "-g"], {
+      const planned = commandInvocation(bin, ["root", "-g"], platform, options.comspec);
+      const out = execImpl(planned.file, planned.args, {
         encoding: "utf8",
         timeout: 8000,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
-      }).trim();
-      const line = out.split(/\r?\n/).map((item) => item.trim()).filter(Boolean).pop();
+        windowsVerbatimArguments: Boolean(planned.windowsVerbatimArguments),
+      });
+      const line = String(out || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean).pop();
       if (line) roots.push(line);
     } catch {
-      /* that package manager is not installed */
+      /* that package manager is not installed, or its shim could not be spawned */
     }
   }
   return [...new Set(roots)];
+}
+
+function collectExportTargets(value, into, nested = false) {
+  if (typeof value === "string") {
+    into.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectExportTargets(item, into, true);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  if (!nested && value["."] != null) {
+    collectExportTargets(value["."], into, true);
+    return;
+  }
+  const keys = ["import", "default", "node", "module", "require"];
+  const present = keys.filter((key) => value[key] != null);
+  if (present.length) {
+    for (const key of present) collectExportTargets(value[key], into, true);
+    return;
+  }
+  for (const nestedValue of Object.values(value)) collectExportTargets(nestedValue, into, true);
+}
+
+function resolveInside(root, rel) {
+  if (typeof rel !== "string") return null;
+  const text = rel.trim();
+  if (!text || text.includes("*") || text.startsWith("#")) return null;
+  const cleaned = text.startsWith("./") ? text.slice(2) : text.replace(/^\//, "");
+  if (!cleaned || cleaned === ".." || cleaned.startsWith("../")) return null;
+  const abs = path.resolve(root, cleaned);
+  const relative = path.relative(root, abs);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return null;
+  if (!/\.(?:mjs|cjs|js)$/.test(abs)) return null;
+  return abs;
+}
+
+/** ESM entry for a package directory. `require.resolve` cannot see import-only `exports`. */
+function packageEntry(pkgDir) {
+  const manifestPath = path.join(pkgDir, "package.json");
+  if (!fs.existsSync(manifestPath) || !fs.statSync(manifestPath).isFile()) return null;
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch {
+    return null;
+  }
+  const targets = [];
+  collectExportTargets(manifest.exports, targets);
+  if (typeof manifest.main === "string") targets.push(manifest.main);
+  if (typeof manifest.module === "string") targets.push(manifest.module);
+  targets.push("index.js", "index.mjs", "index.cjs");
+  const root = path.resolve(pkgDir);
+  for (const rel of targets) {
+    const abs = resolveInside(root, rel);
+    if (abs) return abs;
+  }
+  return null;
 }
 
 /** Resolve ollanet inside a global node_modules directory (`npm root -g`). */
 export function resolveGlobalModule(root) {
   if (!root) return null;
   const parent = path.dirname(root);
+  const pkgDir = path.join(root, "ollanet");
   try {
-    return require.resolve("ollanet", { paths: [parent] });
+    const resolved = require.resolve("ollanet", { paths: [parent] });
+    if (resolved && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) return resolved;
   } catch {
-    const direct = path.join(root, "ollanet", "package.json");
-    if (fs.existsSync(direct)) return path.join(root, "ollanet");
-    return null;
+    /* import-only exports throw ERR_PACKAGE_PATH_NOT_EXPORTED from require.resolve */
   }
+  if (fs.existsSync(path.join(pkgDir, "package.json"))) return packageEntry(pkgDir);
+  return null;
 }
 
-function runCommand(bin, args) {
+function execPlanned(planned, execImpl) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, {
-      encoding: "utf8",
-      timeout: 30000,
-      maxBuffer: 4 * 1024 * 1024,
-      windowsHide: true,
-    }, (err, stdout, stderr) => {
+    let settled = false;
+    const finish = (err, stdout, stderr) => {
+      if (settled) return;
+      settled = true;
       const text = String(stdout || "");
       if (text.trim().startsWith("{") || text.trim().startsWith("[")) {
         resolve(text);
@@ -217,25 +310,63 @@ function runCommand(bin, args) {
         return;
       }
       reject(new Error(String(stderr || "ollanet returned no JSON").slice(0, 300)));
-    });
+    };
+    try {
+      execImpl(planned.file, planned.args, {
+        encoding: "utf8",
+        timeout: 30000,
+        maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
+        windowsVerbatimArguments: Boolean(planned.windowsVerbatimArguments),
+      }, finish);
+    } catch (err) {
+      // Node 24 throws EINVAL synchronously when spawning a .cmd/.bat without cmd.exe.
+      finish(err, "", "");
+    }
   });
 }
 
-async function defaultRunCli(args) {
-  const bins = process.platform === "win32" ? ["ollanet.cmd", "ollanet"] : ["ollanet"];
+function runCommand(bin, args) {
+  return execPlanned(commandInvocation(bin, args), execFile);
+}
+
+export function cliFailureContinues(err) {
+  if (isMissing(err)) return true;
+  const code = err?.code || err?.cause?.code;
+  if (code === "ENOENT" || code === "EINVAL") return true;
+  const text = `${err?.stderr || ""}\n${err?.message || ""}`;
+  if (/not recognized as an internal or external command/i.test(text)) return true;
+  if (/\b(ENOENT|EINVAL)\b/.test(text) && /spawn/i.test(text)) return true;
+  return false;
+}
+
+export function cliCandidateNames(platform = process.platform) {
+  return platform === "win32" ? ["ollanet.cmd", "ollanet.exe", "ollanet"] : ["ollanet"];
+}
+
+/** Try each ollanet binary. A `.cmd` shim that throws EINVAL does not abort the rest. */
+export async function runCliCandidates(args, options = {}) {
+  const platform = options.platform || process.platform;
+  const bins = options.bins || cliCandidateNames(platform);
+  const execImpl = options.execFileImpl || execFile;
   let last = null;
   for (const bin of bins) {
+    const planned = commandInvocation(bin, args, platform, options.comspec);
     try {
-      return await runCommand(bin, args);
+      return await execPlanned(planned, execImpl);
     } catch (err) {
       last = err;
-      if (isMissing(err) || err?.code === "ENOENT") continue;
+      if (cliFailureContinues(err)) continue;
       throw err;
     }
   }
   const err = last instanceof Error ? last : new Error("ollanet is not on PATH");
-  if (!err.code) err.code = "ENOENT";
+  if (cliFailureContinues(err) || !err.code) err.code = "ENOENT";
   throw err;
+}
+
+async function defaultRunCli(args) {
+  return runCliCandidates(args);
 }
 
 async function importLoaded(importer, specifier) {
@@ -249,16 +380,50 @@ async function importLoaded(importer, specifier) {
   return api;
 }
 
-function specifierFor(file) {
-  if (/^\w+:/.test(file)) return file;
-  return pathToFileURL(file).href;
+function windowsPathToFileURL(file) {
+  const value = String(file).replace(/\\/g, "/");
+  if (value.startsWith("//")) {
+    const body = value.replace(/^\/+/, "");
+    const slash = body.indexOf("/");
+    const host = slash < 0 ? body : body.slice(0, slash);
+    const rest = slash < 0 ? "" : body.slice(slash + 1);
+    const pathname = rest
+      ? "/" + rest.split("/").filter((part) => part.length).map(encodeURIComponent).join("/")
+      : "/";
+    return `file://${host}${pathname}`;
+  }
+  const drive = value.slice(0, 2);
+  const rest = value.slice(3).split("/").filter((part) => part.length).map(encodeURIComponent).join("/");
+  return rest ? `file:///${drive}/${rest}` : `file:///${drive}/`;
+}
+
+/** A Windows drive path is not a URL scheme. `C:\...` must become a file URL before import(). */
+export function specifierFor(file) {
+  const value = String(file || "");
+  if (/^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("\\\\")) {
+    if (process.platform === "win32") return pathToFileURL(value).href;
+    return windowsPathToFileURL(value);
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return value;
+  return pathToFileURL(value).href;
+}
+
+function isSoftLoad(err) {
+  if (isMissing(err)) return true;
+  const code = err?.code || err?.cause?.code;
+  return code === "ERR_INVALID_PACKAGE" || code === "ERR_UNSUPPORTED_DIR_IMPORT" || code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
+}
+
+function moduleTarget(target) {
+  if (fs.existsSync(target) && fs.statSync(target).isDirectory()) return packageEntry(target) || target;
+  return target;
 }
 
 async function loadOverride(override, importer) {
   const target = path.resolve(override);
   const looksModule = fs.existsSync(target) && (fs.statSync(target).isDirectory() || /\.(mjs|cjs|js|json)$/.test(target));
   if (looksModule) {
-    const api = await importLoaded(importer, specifierFor(target));
+    const api = await importLoaded(importer, specifierFor(moduleTarget(target)));
     return { ok: true, method: "override", kind: "module", api };
   }
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
@@ -299,7 +464,7 @@ export async function loadOllanet(options = {}) {
       const api = await importLoaded(importer, specifierFor(resolved));
       return { ok: true, method: "global", kind: "module", api };
     } catch (err) {
-      if (!isMissing(err) && err?.code !== "ERR_INVALID_PACKAGE") {
+      if (!isSoftLoad(err)) {
         return { ok: false, method: "global", error: err instanceof Error ? err.message : "ollanet global install failed" };
       }
     }

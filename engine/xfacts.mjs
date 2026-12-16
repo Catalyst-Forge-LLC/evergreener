@@ -110,6 +110,18 @@ function readJson(text) {
   }
 }
 
+const ANCILLARY_DIRS = new Set([
+  "site", "sites", "docs", "doc", "documentation", "website", "www",
+  "examples", "example", "fixtures", "fixture", "tests", "test",
+  "testdata", "__fixtures__", "e2e", "demos", "demo", "playground",
+]);
+
+/** Root and workspace manifests are the app version. A nested site or docs package is not. */
+function countsForAppVersion(rel) {
+  const dirs = String(rel || "").replace(/\\/g, "/").split("/").slice(0, -1);
+  return !dirs.some((part) => ANCILLARY_DIRS.has(part));
+}
+
 function manifestVersions(files) {
   const versions = [];
   const deps = [];
@@ -313,9 +325,10 @@ export function runXFacts({ files, dates = {}, now = new Date(), enabled, config
       }));
     } else {
       const data = parsed.data || {};
-      if (typeof data.version === "string" && versions.length) {
+      const comparable = versions.filter((item) => countsForAppVersion(item.file));
+      if (typeof data.version === "string" && comparable.length) {
         const want = normalizeVersion(data.version);
-        const mismatches = versions.filter((item) => normalizeVersion(item.version) !== want);
+        const mismatches = comparable.filter((item) => normalizeVersion(item.version) !== want);
         if (mismatches.length) {
           out.push(finding({
             check: "xfacts-label-drift",
