@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   chooseModel,
   cliFailureContinues,
+  modelRejectsTools,
+  selectToolModel,
   commandInvocation,
   defaultGlobalRoots,
   discoverModels,
@@ -74,6 +76,57 @@ describe("model choice", () => {
   it("still returns a model the user named", () => {
     const choice = chooseModel(servers, { explicit: "nomic-embed-text" });
     expect(choice?.model).toBe("nomic-embed-text");
+  });
+
+  it("skips text-to-speech names and prefers a model that advertises tools", () => {
+    const choice = chooseModel([
+      {
+        hostname: "this-machine",
+        endpoint: "http://127.0.0.1:11434",
+        backend: "ollama",
+        self: true,
+        source: "self",
+        modelInfo: [
+          { name: "gemma3n:e4b", context: 8192, capabilities: [] },
+          { name: "gemma4", context: 8192, capabilities: ["completion"] },
+        ],
+      },
+      {
+        hostname: "mac",
+        endpoint: "http://mac:8000",
+        backend: "openai",
+        self: false,
+        source: "config",
+        modelInfo: [
+          { name: "macos-say", capabilities: ["tts"] },
+          { name: "qwen4", context: 32768, capabilities: ["completion", "tools"] },
+        ],
+      },
+    ], {});
+    expect(choice?.model).toBe("qwen4");
+    expect(choice?.endpoint).toBe("http://mac:8000");
+  });
+
+  it("probes past a model that rejects tool calls", async () => {
+    const seen: string[] = [];
+    const choice = await selectToolModel(
+      [{
+        endpoint: "http://127.0.0.1:11434",
+        backend: "ollama",
+        self: true,
+        source: "self",
+        modelInfo: [{ name: "gemma3n:e4b" }, { name: "qwen3.5:9b" }],
+      }],
+      {},
+      async (candidate: { model: string }) => {
+        seen.push(candidate.model);
+        return candidate.model.startsWith("qwen");
+      },
+    );
+    expect(seen).toEqual(["gemma3n:e4b", "qwen3.5:9b"]);
+    expect(choice?.model).toBe("qwen3.5:9b");
+    expect(modelRejectsTools(400, '{"error":{"message":"registry.ollama.ai/library/gemma3n:e4b does not support tools"}}')).toBe(true);
+    expect(modelRejectsTools(400, "model not found")).toBe(false);
   });
 });
 
@@ -182,7 +235,12 @@ describe("windows discovery", () => {
     expect(specifierFor("C:/Users/me/my index.js")).toBe("file:///C:/Users/me/my%20index.js");
     expect(specifierFor("\\\\files\\share\\ollanet\\index.js")).toBe("file://files/share/ollanet/index.js");
     expect(specifierFor("file:///C:/Users/me/index.js")).toBe("file:///C:/Users/me/index.js");
-    expect(specifierFor("/usr/lib/node_modules/ollanet/index.js")).toMatch(/^file:\/\/\/usr\/lib\/node_modules\/ollanet\/index\.js$/);
+    const posix = specifierFor("/usr/lib/node_modules/ollanet/index.js");
+    if (process.platform === "win32") {
+      expect(posix).toMatch(/^file:\/\/\/[A-Za-z]:\/usr\/lib\/node_modules\/ollanet\/index\.js$/);
+    } else {
+      expect(posix).toBe("file:///usr/lib/node_modules/ollanet/index.js");
+    }
   });
 
   it("imports a Windows global path by file URL, then falls through a directory import to the CLI", async () => {

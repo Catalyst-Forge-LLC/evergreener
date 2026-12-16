@@ -79,7 +79,8 @@ describe("evergreen cli", () => {
     expect(rejected.stderr).toMatch(/unknown option --checks/);
 
     const runs = path.join(parent, "runs");
-    const bare = spawnSync(process.execPath, [evergreen, repo, "--out", path.join(runs, "grove")], { encoding: "utf8" });
+    const env = { ...process.env, EVERGREEN_SKIP_OLLANET: "1" };
+    const bare = spawnSync(process.execPath, [evergreen, repo, "--out", path.join(runs, "grove")], { encoding: "utf8", env });
     expect(bare.status).toBe(0);
     expect(bare.stderr).toContain("warning: no model found; ran Level 1 only");
     expect(bare.stderr).toContain("advisories: NOT CHECKED");
@@ -100,7 +101,7 @@ describe("evergreen cli", () => {
     expect(report).toContain(summary.run.label);
     expect(report).toContain("NOT CHECKED");
 
-    const explicit = spawnSync(process.execPath, [evergreen, repo, "--level", "2", "--out", path.join(runs, "explicit")], { encoding: "utf8" });
+    const explicit = spawnSync(process.execPath, [evergreen, repo, "--level", "2", "--out", path.join(runs, "explicit")], { encoding: "utf8", env });
     expect(explicit.status).toBe(1);
     expect(explicit.stderr).toMatch(/no model found/);
   });
