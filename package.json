@@ -1,0 +1,60 @@
+{
+  "name": "evergreener",
+  "version": "0.2.0",
+  "description": "Local-first scanner for anything in a repo that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent files. Mechanical checks plus a skeptic pass, and a read-only SvelteKit dashboard.",
+  "license": "MIT",
+  "homepage": "https://evergreener.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Catalyst-Forge-LLC/evergreener.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Catalyst-Forge-LLC/evergreener/issues"
+  },
+  "type": "module",
+  "bin": {
+    "evergreen": "./engine/evergreen.mjs",
+    "evergreen-all": "./engine/evergreen-all.mjs"
+  },
+  "files": [
+    "engine",
+    "build",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "localslip claim evergreener --port 5215 && vite dev --host 127.0.0.1",
+    "build": "vite build",
+    "start": "node build/index.js",
+    "preview": "localslip claim evergreener --port 5215 && vite preview --host 127.0.0.1",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "svelte-kit sync && vitest run",
+    "verify": "pnpm check && pnpm test",
+    "evergreen": "node engine/evergreen.mjs",
+    "evergreen-all": "node engine/evergreen-all.mjs",
+    "ship": "pnpm --dir site run ship",
+    "site:dev": "pnpm --dir site dev",
+    "site:build": "pnpm --dir site build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^6.0.7",
+    "@sveltejs/kit": "^3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^22.20.8",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.8.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

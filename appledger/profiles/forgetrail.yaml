@@ -1,0 +1,47 @@
+profile: forgetrail
+profile_version: 0.1.0
+archetype: product
+project_status: active
+current_phase_instance: phase-build-evergreener
+phase_instances:
+  - id: phase-c6f758f0-6992-4054-874d-cd2db37544ea
+    phase: plan
+    status: completed
+    started_at: 2026-12-12T20:51:36Z
+    completed_at: 2026-12-12T21:10:00Z
+    criteria:
+      - id: crit-827e88f0-051e-435a-ad86-cca1c6af5614
+        text: Record what this application is for
+        status: met
+        evidence_refs:
+          - evidence-v1-spec
+        disposition_reason: Purpose was filled from docs/v1-spec.md. The folder name was not used.
+      - id: crit-confirm-classification
+        text: Operator confirms the purpose, the public-product classification, and the sibling split with BugSweeper
+        status: met
+        evidence_refs:
+          - evidence-operator-lock
+        disposition_reason: The operator locked the brief and chose evergreen-all on 2026-12-12.
+  - id: phase-build-evergreener
+    phase: build
+    status: in_progress
+    started_at: 2026-12-12T21:10:00Z
+    criteria:
+      - id: crit-spine-cli
+        text: A mechanical scan writes a report outside the repo and the tests pass
+        status: met
+        evidence_refs:
+          - evidence-spine
+        disposition_reason: pnpm verify passed. The engine test writes the report outside the fixture repo.
+      - id: crit-spine-ui
+        text: The dashboard loads the demo fixture on the loopback lease
+        status: met
+        evidence_refs:
+          - evidence-spine
+        disposition_reason: http://127.0.0.1:5215 loaded the grove demo, findings, and sweep page.
+transitions:
+  - id: transition-plan-to-build
+    from_instance: phase-c6f758f0-6992-4054-874d-cd2db37544ea
+    to_instance: phase-build-evergreener
+    at: 2026-12-12T21:10:00Z
+    authorized_by: operator
