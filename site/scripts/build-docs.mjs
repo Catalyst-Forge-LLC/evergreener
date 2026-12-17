@@ -250,12 +250,18 @@ function renderPage(item, description, bodyHtml, toc, prev, next) {
 	<title>${escapeHtml(title)} · Evergreener docs</title>
 	<meta name="description" content="${escapeHtml(description || title)}" />
 	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<meta property="og:type" content="website" />
+	<meta property="og:title" content="${escapeHtml(title)} · Evergreener docs" />
+	<meta property="og:image" content="https://evergreener.dev/logo.png" />
+	<meta name="twitter:card" content="summary" />
+	<meta name="twitter:image" content="https://evergreener.dev/logo.png" />
 	<link rel="stylesheet" href="/docs/assets/docs.css" />
 </head>
 <body>
 	<header class="docs-top">
 		<button type="button" class="docs-menu-btn" data-docs-menu aria-label="Toggle docs menu">Menu</button>
-		<a class="docs-brand" href="/docs/">Evergreener <span>docs</span></a>
+		<a class="docs-brand" href="/docs/"><img class="docs-logo" src="/logo.png" alt="" />Evergreener <span>docs</span></a>
 		<nav class="docs-top-links">
 			<a href="/">Home</a>
 			<a href="/about">About</a>

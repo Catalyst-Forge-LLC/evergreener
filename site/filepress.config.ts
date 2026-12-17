@@ -10,8 +10,8 @@ export default defineFilepressConfig({
   lede: "A read-only scan for what in a repository is no longer current.",
   url: "https://evergreener.dev",
   author: "Catalyst Forge LLC",
-  // No logo.png in static/ yet. null keeps the text wordmark. Drop logo.png in static/ and set both paths when the mark is final.
-  logo: null,
+  logo: "/logo.png",
+  ogImage: "/logo.png",
   homePage: "home",
   nav: [
     { label: "Home", href: "/" },

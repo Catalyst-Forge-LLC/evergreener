@@ -1,7 +1,7 @@
 /* evergreener.dev — Essay chrome with a forest palette.
    Light paper, deep evergreen accent, and a real dark scheme.
    Code blocks stay on a dark panel in both schemes so tokens stay readable.
-   logo.png is not in static/ yet. filepress.config.ts keeps logo: null until it is. */
+   The masthead mark is site/static/logo.png (sculpted bonsai). */
 
 @font-face {
 	font-family: "Source Serif 4";
@@ -128,6 +128,13 @@ header.site-header .wrap {
 	letter-spacing: -0.04em;
 	color: var(--ink);
 	text-decoration: none;
+}
+
+.site-logo {
+	display: block;
+	flex-shrink: 0;
+	height: 3rem;
+	width: auto;
 }
 
 .site-brand-copy {
@@ -514,6 +521,11 @@ ol.steps li strong {
 
 	.site-title {
 		font-size: 1.25rem;
+		gap: 0.6rem;
+	}
+
+	.site-logo {
+		height: 2.5rem;
 	}
 }
 
