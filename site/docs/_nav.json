@@ -1,0 +1,25 @@
+{
+  "sections": [
+    {
+      "title": "Getting started",
+      "items": [
+        { "id": "introduction", "title": "Introduction" },
+        { "id": "install", "title": "Install" },
+        { "id": "checks", "title": "Checks" }
+      ]
+    },
+    {
+      "title": "Judgment",
+      "items": [{ "id": "ollanet", "title": "ollanet" }]
+    },
+    {
+      "title": "Reference",
+      "items": [
+        { "id": "cli", "title": "CLI" },
+        { "id": "config", "title": "Config" },
+        { "id": "output", "title": "Output" },
+        { "id": "ci", "title": "CI" }
+      ]
+    }
+  ]
+}

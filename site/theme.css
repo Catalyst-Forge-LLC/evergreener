@@ -1,1 +1,524 @@
-/* filepress site theme — edit freely or use Genie Mode in dev */
+/* evergreener.dev — Essay chrome with a forest palette.
+   Light paper, deep evergreen accent, and a real dark scheme.
+   Code blocks stay on a dark panel in both schemes so tokens stay readable.
+   logo.png is not in static/ yet. filepress.config.ts keeps logo: null until it is. */
+
+@font-face {
+	font-family: "Source Serif 4";
+	font-style: normal;
+	font-weight: 500 700;
+	font-display: swap;
+	src: url("https://cdn.jsdelivr.net/fontsource/fonts/source-serif-4:vf@latest/latin-wght-normal.woff2")
+		format("woff2-variations");
+}
+
+@font-face {
+	font-family: "DM Sans";
+	font-style: normal;
+	font-weight: 400 700;
+	font-display: swap;
+	src: url("https://cdn.jsdelivr.net/fontsource/fonts/dm-sans:vf@latest/latin-wght-normal.woff2")
+		format("woff2-variations");
+}
+
+@font-face {
+	font-family: "IBM Plex Mono";
+	font-style: normal;
+	font-weight: 400 600;
+	font-display: swap;
+	src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-mono@latest/latin-400-normal.woff2")
+		format("woff2");
+}
+
+:root:root {
+	--font-serif: "Source Serif 4", Georgia, "Iowan Old Style", "Times New Roman", serif;
+	--font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--bg: #f4f7f4;
+	--surface: #ffffff;
+	--ink: #12201a;
+	--ink-soft: #3d5348;
+	--ink-faint: #6d7f74;
+	--rule: #d5e0d8;
+	--rule-strong: #b7c9bc;
+	--accent: #1f6b45;
+	--accent-strong: #8a5a24;
+	--accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+	--code-bg: #10241c;
+	--code-ink: #e7f6ee;
+	--code-rule: #234536;
+	--radius: 10px;
+	--measure: 60rem;
+	--measure-wide: 69rem;
+	--gap: clamp(1.25rem, 4vw, 2.75rem);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:root {
+		--bg: #0c1612;
+		--surface: #14211b;
+		--ink: #e7f2eb;
+		--ink-soft: #c5d6cb;
+		--ink-faint: #8ea497;
+		--rule: #24382e;
+		--rule-strong: #345244;
+		--accent: #7dcea0;
+		--accent-strong: #e0b072;
+		--accent-wash: color-mix(in srgb, var(--accent) 16%, transparent);
+		--code-bg: #0a120f;
+		--code-ink: #e7f6ee;
+		--code-rule: #2a4a38;
+	}
+}
+
+html body {
+	-webkit-font-smoothing: antialiased;
+	color: var(--ink);
+	font-family: var(--font-sans);
+	font-size: 1.0625rem;
+	line-height: 1.65;
+	background-color: var(--bg);
+	background-image:
+		radial-gradient(1100px 560px at 8% -18%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 58%),
+		radial-gradient(900px 480px at 100% -10%, color-mix(in srgb, var(--accent-strong) 14%, transparent), transparent 52%),
+		linear-gradient(180deg, color-mix(in srgb, var(--surface) 70%, var(--bg)) 0%, var(--bg) 42%);
+	background-attachment: fixed;
+}
+
+.wrap {
+	max-width: var(--measure-wide);
+	margin: 0 auto;
+}
+
+main.wrap {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	background: transparent;
+}
+
+.home-page,
+.static-page,
+main.wrap > article {
+	width: min(var(--measure), 100%);
+	max-width: var(--measure);
+	background: transparent;
+}
+
+header.site-header {
+	border-bottom: 1px solid color-mix(in srgb, var(--rule) 85%, transparent);
+	background: color-mix(in srgb, var(--surface) 86%, transparent);
+	backdrop-filter: blur(12px);
+	margin-bottom: 0;
+}
+
+header.site-header .wrap {
+	padding-top: 1.15rem;
+	padding-bottom: 1.15rem;
+	align-items: center;
+}
+
+.site-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.85rem;
+	font-family: var(--font-sans);
+	font-weight: 700;
+	font-size: 1.45rem;
+	letter-spacing: -0.04em;
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.site-brand-copy {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 0.2rem;
+	min-width: 0;
+}
+
+.site-wordmark {
+	line-height: 1;
+}
+
+.site-tagline {
+	font-family: var(--font-mono);
+	font-size: 0.72rem;
+	font-style: normal;
+	font-weight: 500;
+	letter-spacing: 0.04em;
+	color: var(--accent);
+	max-width: 28rem;
+}
+
+.site-nav {
+	gap: 1.15rem;
+	font-size: 0.72rem;
+	letter-spacing: 0.14em;
+}
+
+.site-nav a {
+	color: var(--ink-soft);
+	font-weight: 600;
+}
+
+.site-nav a:hover {
+	color: var(--accent);
+}
+
+.site-footer {
+	color: var(--ink-faint);
+	border-top: 1px solid var(--rule);
+	margin-top: clamp(3rem, 8vw, 5rem);
+}
+
+.site-footer a {
+	color: var(--ink-soft);
+}
+
+.site-footer a:hover {
+	color: var(--accent);
+}
+
+a {
+	color: var(--accent);
+	text-underline-offset: 0.18em;
+}
+
+a:hover {
+	color: var(--accent-strong);
+}
+
+:is(a, button):focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 3px;
+}
+
+.home-page {
+	padding-top: clamp(0.5rem, 2vw, 1.25rem);
+	padding-bottom: clamp(2rem, 6vw, 4rem);
+}
+
+.home-page:has(.value-hero) {
+	width: 100%;
+	max-width: none;
+}
+
+.home-page:has(.value-hero) > .page-header {
+	display: none;
+}
+
+.home-page .prose:has(.value-hero) {
+	max-width: none;
+}
+
+.home-page .value-hero {
+	display: grid;
+	grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+	gap: clamp(1.5rem, 4vw, 3rem);
+	align-items: start;
+	padding: clamp(0.5rem, 2vw, 1.25rem) 0 clamp(2rem, 4vw, 3rem);
+	border-bottom: 1px solid var(--rule);
+	margin-bottom: 2rem;
+}
+
+.home-page .value-hero > * {
+	min-width: 0;
+}
+
+.home-page .value-kind {
+	margin: 0;
+	font: 600 0.78rem/1.4 var(--font-mono);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--accent);
+}
+
+.home-page .value-hero h1 {
+	margin: 0.55rem 0 0.9rem;
+	max-width: 16ch;
+	font-family: var(--font-serif);
+	font-size: clamp(2.4rem, 5vw, 3.5rem);
+	font-weight: 600;
+	line-height: 1.08;
+	letter-spacing: -0.035em;
+	color: var(--ink);
+	text-wrap: balance;
+}
+
+.home-page .value-lede {
+	max-width: 42rem;
+	margin: 0;
+	font-size: 1.15rem;
+	line-height: 1.55;
+	color: var(--ink-soft);
+}
+
+.home-page .value-limit {
+	max-width: 46rem;
+	margin: 1rem 0 0;
+	font-size: 0.92rem;
+	line-height: 1.55;
+	color: var(--ink-faint);
+}
+
+.cta-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin: 1.35rem 0 0;
+}
+
+.cta {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	font-family: var(--font-sans);
+	font-size: 0.95rem;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	text-decoration: none !important;
+	border-radius: 999px;
+	padding: 0.7rem 1.2rem;
+}
+
+.cta-primary {
+	background: var(--accent);
+	color: #f4fff8 !important;
+	border: 1px solid var(--accent);
+}
+
+.cta-primary:hover {
+	background: color-mix(in srgb, var(--accent) 82%, black);
+	color: #f4fff8 !important;
+}
+
+.cta-secondary {
+	background: transparent;
+	color: var(--ink) !important;
+	border: 1px solid var(--rule-strong);
+}
+
+.cta-secondary:hover {
+	border-color: var(--accent);
+	color: var(--accent) !important;
+	background: var(--accent-wash);
+}
+
+.value-proof {
+	margin: 0;
+	padding: clamp(1rem, 2.5vw, 1.35rem);
+	background: var(--surface);
+	border: 1px solid var(--rule);
+	border-top: 4px solid var(--accent);
+	border-radius: var(--radius);
+	box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.value-proof figcaption {
+	margin: 0 0 0.75rem;
+	font: 600 0.82rem/1.4 var(--font-sans);
+	color: var(--accent);
+}
+
+.value-proof pre {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.value-note {
+	margin: 0.85rem 0 0;
+	font-size: 0.85rem;
+	line-height: 1.5;
+	color: var(--ink-faint);
+}
+
+.home-page .prose h2 {
+	margin-top: 2.5rem;
+	margin-bottom: 0.75rem;
+	font-family: var(--font-serif);
+	font-size: 1.55rem;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	text-transform: none;
+	color: var(--ink);
+}
+
+.home-page .prose > :is(p, ol, blockquote) {
+	max-width: 68ch;
+}
+
+ol.steps {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.75rem;
+	max-width: none !important;
+}
+
+ol.steps li {
+	margin: 0;
+	padding: 1rem 1.05rem;
+	background: var(--surface);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	color: var(--ink);
+}
+
+ol.steps li strong {
+	display: block;
+	margin-bottom: 0.35rem;
+	color: var(--accent);
+}
+
+.home-page .prose ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	gap: 0.75rem;
+	max-width: none;
+}
+
+.home-page .prose li {
+	color: var(--ink);
+}
+
+.home-page .prose ul li {
+	background: var(--surface);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	padding: 0.9rem 1rem;
+}
+
+.page-header h1,
+.post-header h1 {
+	font-family: var(--font-serif);
+	letter-spacing: -0.03em;
+	color: var(--ink);
+}
+
+.prose,
+.static-page .prose {
+	color: var(--ink-soft);
+}
+
+.prose p,
+.prose li {
+	color: var(--ink);
+}
+
+.prose code {
+	font-family: var(--font-mono);
+	background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+	color: var(--ink);
+	padding: 0.12em 0.35em;
+	border-radius: 4px;
+}
+
+.prose pre {
+	background: var(--code-bg);
+	color: var(--code-ink);
+	border: 1px solid var(--code-rule);
+	border-radius: 12px;
+	padding: 1rem 1.1rem;
+	overflow-x: auto;
+	font-size: 0.86rem;
+	line-height: 1.55;
+}
+
+.prose pre code {
+	background: transparent;
+	color: inherit;
+	padding: 0;
+}
+
+.prose pre .hljs-comment,
+.prose pre .hljs-quote {
+	color: #8eae9a;
+}
+
+.prose pre .hljs-keyword,
+.prose pre .hljs-selector-tag,
+.prose pre .hljs-built_in,
+.prose pre .hljs-literal,
+.prose pre .hljs-name,
+.prose pre .hljs-tag {
+	color: #7dcea0;
+}
+
+.prose pre .hljs-string,
+.prose pre .hljs-attr,
+.prose pre .hljs-template-tag {
+	color: #e0b072;
+}
+
+.prose pre .hljs-number,
+.prose pre .hljs-title,
+.prose pre .hljs-type {
+	color: #b7e4c7;
+}
+
+.prose {
+	overflow-x: auto;
+}
+
+.prose table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.92rem;
+	line-height: 1.45;
+	margin: 1rem 0 1.5rem;
+	background: var(--surface);
+}
+
+.prose th,
+.prose td {
+	border: 1px solid var(--rule);
+	padding: 0.5rem 0.7rem;
+	text-align: left;
+	vertical-align: top;
+	color: var(--ink);
+}
+
+.prose th {
+	background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+	font-family: var(--font-sans);
+	font-weight: 700;
+}
+
+.prose td code {
+	white-space: nowrap;
+}
+
+.names td:first-child {
+	font-weight: 650;
+	white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+	.home-page .value-hero,
+	ol.steps {
+		grid-template-columns: 1fr;
+	}
+
+	.home-page .value-hero h1 {
+		max-width: 18ch;
+	}
+
+	.site-title {
+		font-size: 1.25rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
