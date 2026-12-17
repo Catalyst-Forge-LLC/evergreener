@@ -110,10 +110,20 @@ a:hover {
 }
 
 .docs-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
 	font-weight: 700;
 	color: var(--docs-ink);
 	text-decoration: none;
 	letter-spacing: -0.02em;
+}
+
+.docs-logo {
+	display: block;
+	height: 2.25rem;
+	width: auto;
+	flex-shrink: 0;
 }
 
 .docs-brand span {
@@ -406,6 +416,25 @@ a:hover {
 		display: inline-flex;
 	}
 
+	.docs-top {
+		gap: 0.65rem;
+		padding: 0.55rem 0.75rem;
+	}
+
+	.docs-logo {
+		height: 1.75rem;
+	}
+
+	.docs-brand {
+		gap: 0.4rem;
+		font-size: 0.98rem;
+	}
+
+	.docs-top-links {
+		gap: 0.7rem;
+		font-size: 0.82rem;
+	}
+
 	.docs-shell {
 		grid-template-columns: 1fr;
 	}
@@ -426,6 +455,24 @@ a:hover {
 
 	.docs-main {
 		padding: 1.25rem 1rem 2.5rem;
+	}
+}
+
+@media (max-width: 480px) {
+	.docs-top {
+		flex-wrap: wrap;
+		row-gap: 0.35rem;
+	}
+
+	.docs-top-links {
+		width: 100%;
+		margin-left: 0;
+	}
+
+	.docs-sidebar {
+		top: 5.6rem;
+		height: calc(100vh - 5.6rem);
+		inset: 5.6rem auto 0 0;
 	}
 }
 
