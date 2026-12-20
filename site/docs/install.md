@@ -1,9 +1,28 @@
 ---
 title: Install
-description: "Clone Evergreener and run it with pnpm. The npm package is not published yet."
+description: "Install Evergreener from npm with npm i -g evergreener, or run it from a clone with pnpm."
 ---
 
-Node 20 or newer, git, and pnpm. The package is not on npm yet, so install from the repository.
+Node 20 or newer.
+
+```bash
+npm i -g evergreener
+evergreen --help
+evergreen ./my-repo --level 1
+```
+
+`npm i -g evergreener` puts `evergreen` and `evergreen-all` on your PATH. The package name and the command names differ, so the no-install form is `npx -p evergreener evergreen ./my-repo --level 1` rather than a bare `npx evergreener`.
+
+The same commands work across a workspace:
+
+```bash
+evergreen-all --help
+evergreen-all --workspace ./projects --level 1 --runs ../evergreen-runs
+```
+
+## From a clone
+
+To work on Evergreener itself, or to run the dashboard, clone the repository. That needs git and pnpm as well.
 
 ```bash
 git clone https://github.com/Catalyst-Forge-LLC/evergreener
@@ -31,11 +50,5 @@ That claims LocalSlip lease `evergreener` on port **5215** and binds `127.0.0.1`
 ## Names
 
 The package name is `evergreener`. The commands are `evergreen` and `evergreen-all`. `evergreen-all` is named that way so it can sit beside BugSweeper's `sweep-all`.
-
-## When npm exists
-
-Publishing is a separate step. Nothing is on the registry yet, so `npm i -g evergreener` and `npx evergreener` do not work today.
-
-After a release, `npm i -g evergreener` puts `evergreen` and `evergreen-all` on your PATH. The package name and the command names differ, so the no-install form is `npx -p evergreener evergreen` rather than a bare `npx evergreener`.
 
 Next: [Checks](/docs/checks) · [CLI](/docs/cli)

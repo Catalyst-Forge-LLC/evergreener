@@ -34,8 +34,8 @@ Level 2 (targeted), network off. Partial: docs, deps.
 ## Three steps
 
 <ol class="steps">
-  <li><strong>1 · Install</strong> Clone the repository, then <code>pnpm install</code>. The npm package is not published yet. <a href="/docs/install">Install</a></li>
-  <li><strong>2 · Scan</strong> <code>pnpm evergreen -- ./my-repo</code> writes a report outside that repo. Pass <code>--level 1</code> when you want mechanical checks only.</li>
+  <li><strong>1 · Install</strong> <code>npm i -g evergreener</code>, or <code>npx -p evergreener evergreen</code> to run it without installing. <a href="/docs/install">Install</a></li>
+  <li><strong>2 · Scan</strong> <code>evergreen ./my-repo</code> writes a report outside that repo. Pass <code>--level 1</code> when you want mechanical checks only.</li>
   <li><strong>3 · Read</strong> Open <code>runs/&lt;repo&gt;/EVERGREEN.md</code>, or run <code>pnpm dev</code> and read the dashboard at <code>127.0.0.1:5215</code>.</li>
 </ol>
 

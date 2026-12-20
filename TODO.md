@@ -9,7 +9,7 @@
 - [x] Run a judgment scan against a real local model and read the skeptic output
 - [x] Git host is GitHub: `https://github.com/Catalyst-Forge-LLC/evergreener`
 - [x] Public domain is `evergreener.dev`
-- [ ] Create the Cloudflare Pages project `evergreener` before the first ship. `evergreener.dev` is registered on Cloudflare
+- [x] Create the Cloudflare Pages project `evergreener` before the first ship. `evergreener.dev` is registered on Cloudflare
 
 ## Next
 

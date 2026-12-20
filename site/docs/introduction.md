@@ -11,7 +11,7 @@ Outbound checks stay off unless you pass `--network`. "Clean" means the checks t
 
 ## In these docs
 
-- [Install](/docs/install) — clone, pnpm, and the unpublished npm package
+- [Install](/docs/install) — npm, npx, and running from a clone
 - [Checks](/docs/checks) — what each level and pass covers
 - [ollanet](/docs/ollanet) — how a model is chosen
 - [CLI](/docs/cli) — every flag on `evergreen` and `evergreen-all`

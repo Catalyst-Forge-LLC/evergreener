@@ -6,7 +6,16 @@ It is the public sibling of [BugSweeper](https://github.com/Catalyst-Forge-LLC/b
 
 Fast mechanical checks run with zero model calls. Judgment findings come from a local model, and each one has to survive a skeptic that reads the repository and cites evidence before it counts. Outbound checks for links and package registries are off unless you pass `--network`. Evergreener never writes into the repositories under scan.
 
-The package is not on npm yet. Clone the repository:
+Install from npm. Node 20 or newer is required:
+
+```bash
+npm i -g evergreener
+evergreen ./my-repo --level 1 --out ../runs/my-repo
+```
+
+`npm i -g evergreener` puts `evergreen` and `evergreen-all` on your PATH. The package name and the command names differ, so the no-install form is `npx -p evergreener evergreen ./my-repo --level 1`, not a bare `npx evergreener`.
+
+To run from a clone, for development or to use the dashboard:
 
 ```bash
 git clone https://github.com/Catalyst-Forge-LLC/evergreener
@@ -16,14 +25,12 @@ pnpm evergreen -- ./my-repo --level 1 --out ../runs/my-repo
 pnpm dev
 ```
 
-`pnpm evergreen --` is required so pnpm does not treat `--level` as its own flag. After a release, `npm i -g evergreener` puts `evergreen` and `evergreen-all` on your PATH. The package name and the command names differ, so the no-install form is `npx -p evergreener evergreen`, not a bare `npx evergreener`. Neither works until the package is published.
-
-`pnpm dev` claims LocalSlip lease `evergreener` on port **5215** and binds `127.0.0.1`. Open `http://127.0.0.1:5215`. With no `runs/` directory the dashboard loads `fixtures/demo-runs`.
+`pnpm evergreen --` is required so pnpm does not treat `--level` as its own flag. `pnpm dev` claims LocalSlip lease `evergreener` on port **5215** and binds `127.0.0.1`. Open `http://127.0.0.1:5215`. With no `runs/` directory the dashboard loads `fixtures/demo-runs`.
 
 `evergreen-all` walks a workspace. The name is not `sweep-all`, because BugSweeper already ships that bin.
 
 ```bash
-pnpm evergreen-all -- --workspace ./projects --level 1 --runs ../evergreen-runs
+evergreen-all --workspace ./projects --level 1 --runs ../evergreen-runs
 ```
 
 `--out` and `--runs` must sit outside the scanned repo. `--network` is the only switch that allows outbound link and registry checks.
@@ -63,7 +70,7 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 
 Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, lockfiles, and fixture directories. `--include-fixtures`, or `"include_fixtures": true` in `evergreener.config.json`, puts `fixture/`, `fixtures/`, `__fixtures__/`, `testdata/`, and `demo-runs/` back into the mechanical checks and the judgment file list. `tests/` stays in the scan either way. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
-The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site. Do not ship until the Pages project exists.
+The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site.
 
 ## Part of the Catalyst Forge toolkit
 

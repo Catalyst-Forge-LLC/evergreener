@@ -39,6 +39,6 @@ The model endpoint is yours. A bare run is Level 2 and discovers a local model t
 
 `evergreen-all` is named that way so it can sit beside BugSweeper's `sweep-all`.
 
-The package is not published yet. [Install](/docs/install) is a clone of this repository. After a release, `npm i -g evergreener` is the install, and the commands stay `evergreen` and `evergreen-all`.
+The package is on npm as `evergreener`. [Install](/docs/install) starts with `npm i -g evergreener`, and the commands are `evergreen` and `evergreen-all`.
 
 Maintained by [Catalyst Forge LLC](https://catalystforge.com/tools/). MIT licensed.
