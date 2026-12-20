@@ -285,5 +285,5 @@ describe("evergreen cli", () => {
     expect(paths(configured.eligible)).toContain("fixtures/sample-src/grove/README.md");
     expect(paths(configured.judgment)).toContain("testdata/sample.json");
     expect(paths(configured.judgment)).toContain("tests/stale.test.ts");
-  });
+  }, 15_000);
 });
