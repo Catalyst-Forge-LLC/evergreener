@@ -1,9 +1,9 @@
 ---
 title: Introduction
-description: "Evergreener asks whether something in a repository is still current. It is not a bug finder."
+description: "Evergreener finds what in a repository is still true, still current, and still the right approach."
 ---
 
-Evergreener asks whether something in a repository is still true, still current, and still the right approach. It is not a bug finder. Point it at a git checkout. It reads tracked files and writes the report outside that repository.
+Evergreener finds what in a repository is still true, still current, and still the right approach. Point it at a git checkout. It reads tracked files and writes the report outside that repository.
 
 A bare run is Level 2. Mechanical checks always run. Judgment findings come from a local model, and a skeptic has to read the repo before a judgment finding counts. With no model found, a bare run falls back to Level 1, prints a warning, exits 0, and records the fallback in the run label. An explicit `--level 2` or higher with no model exits 1.
 

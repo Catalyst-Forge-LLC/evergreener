@@ -1,14 +1,14 @@
 ---
-title: Find what went stale.
-description: "Evergreener asks whether something in a repository is still current. It is not a bug finder. The scan is read-only and stays offline unless you pass --network."
+title: Know what in your repo has gone stale.
+description: "A read-only, local-first scan for what in a repository is no longer current: dependencies, runtimes, CI, docs, facts, and agent files. It stays offline unless you pass --network."
 order: 0
 ---
 
 <div class="value-hero">
   <div>
     <p class="value-kind">Read-only scanner</p>
-    <h1>Find what went stale.</h1>
-    <p class="value-lede">Evergreener asks whether something in a repository is still true, still current, and still the right approach. It is not a bug finder.</p>
+    <h1>Know what in your repo has gone stale.</h1>
+    <p class="value-lede">Evergreener scans a repository for what was right when it was written and has since aged: dependencies, runtimes and CI, docs, facts, and agent files.</p>
     <div class="cta-row">
       <a class="cta cta-primary" href="/docs/install">Install</a>
       <a class="cta cta-secondary" href="/docs">Read the docs</a>

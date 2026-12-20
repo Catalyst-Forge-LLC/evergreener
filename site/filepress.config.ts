@@ -5,8 +5,8 @@ const github = "https://github.com/Catalyst-Forge-LLC/evergreener";
 export default defineFilepressConfig({
   title: "Evergreener",
   description:
-    "Evergreener asks whether something in a repository is still current. It is not a bug finder. The scan is read-only and stays offline unless you pass --network.",
-  tagline: "It is not a bug finder.",
+    "A read-only, local-first scan for what in a repository is no longer current: dependencies, runtimes, CI, docs, facts, and agent files. It stays offline unless you pass --network.",
+  tagline: "Know what in your repo has gone stale.",
   lede: "A read-only scan for what in a repository is no longer current.",
   url: "https://evergreener.dev",
   author: "Catalyst Forge LLC",

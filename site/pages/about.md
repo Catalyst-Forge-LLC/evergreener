@@ -15,7 +15,7 @@ Evergreener finds what has gone stale in a git repository: dependencies, outdate
 
 ## What it is not
 
-- Not a bug finder. Wrong behavior is BugSweeper's question
+- BugSweeper, its sibling, answers whether code is wrong
 - Not a secret scanner. Use gitleaks or trufflehog for credentials
 - Not a hosted service, and not a GitHub App
 - Not a writer. It does not commit, patch, or open pull requests
