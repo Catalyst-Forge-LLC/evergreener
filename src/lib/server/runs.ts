@@ -14,6 +14,8 @@ export interface LoadedRuns {
 }
 
 const cache = new Map<string, { sig: string; loaded: LoadedRuns }>();
+const findingCache = new Map<string, { sig: string; findings: Finding[] }>();
+const fileCache = new Map<string, { mtimeMs: number; size: number; findings: Finding[] }>();
 
 function emptyCounts(): SeverityCounts {
   return { high: 0, medium: 0, low: 0 };
@@ -128,11 +130,18 @@ function scoresFrom(raw: unknown): SurfaceScores {
 }
 
 export function invalidateRuns(dir?: string) {
-  if (dir) cache.delete(path.resolve(dir));
-  else cache.clear();
+  if (dir) {
+    const abs = path.resolve(dir);
+    cache.delete(abs);
+    findingCache.delete(abs);
+  } else {
+    cache.clear();
+    findingCache.clear();
+    fileCache.clear();
+  }
 }
 
-export function loadRuns(dir: string): LoadedRuns {
+export function loadOverview(dir: string): LoadedRuns {
   const abs = path.resolve(dir);
   const sig = directorySignature(abs);
   const hit = cache.get(abs);
@@ -140,6 +149,61 @@ export function loadRuns(dir: string): LoadedRuns {
   const loaded = readRuns(abs);
   cache.set(abs, { sig, loaded });
   return loaded;
+}
+
+export function loadFindings(dir: string): Finding[] {
+  const abs = path.resolve(dir);
+  const overview = loadOverview(abs);
+  const sig = directorySignature(abs) + "|" + triageSignature(abs);
+  const hit = findingCache.get(abs);
+  if (hit && hit.sig === sig) return hit.findings;
+  const triage = readTriage(abs);
+  const findings: Finding[] = [];
+  for (const repo of overview.repos) {
+    const filesDir = path.join(abs, repo.name, "files");
+    if (!fs.existsSync(filesDir)) continue;
+    for (const name of fs.readdirSync(filesDir)) {
+      if (!name.endsWith(".json")) continue;
+      findings.push(...findingsFromCachedFile(repo.name, repo.repoRoot, path.join(filesDir, name), triage));
+    }
+  }
+  findingCache.set(abs, { sig, findings });
+  return findings;
+}
+
+export function loadRuns(dir: string): LoadedRuns {
+  const overview = loadOverview(dir);
+  return { ...overview, findings: loadFindings(dir) };
+}
+
+function triageSignature(dir: string): string {
+  try {
+    const stat = fs.statSync(path.join(dir, ".evergreener-triage.json"));
+    return stat.mtimeMs + ":" + stat.size;
+  } catch {
+    return "none";
+  }
+}
+
+function findingsFromCachedFile(repo: string, repoRoot: string | null, file: string, triage: ReturnType<typeof readTriage>): Finding[] {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return [];
+  }
+  const cached = fileCache.get(file);
+  const base = cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size ? cached.findings : null;
+  const parsed = base ?? (() => {
+    const record = readJson(file);
+    const findings = record ? findingsFromFile(repo, repoRoot, record, { version: 1, items: {} }) : [];
+    fileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, findings });
+    return findings;
+  })();
+  return parsed.map((finding) => {
+    const saved = triage.items[finding.id];
+    return { ...finding, triage: { status: saved?.status ?? "open", note: saved?.note ?? "" } };
+  });
 }
 
 function directorySignature(dir: string): string {
@@ -150,6 +214,14 @@ function directorySignature(dir: string): string {
     try {
       const stat = fs.statSync(full);
       parts.push(name + ":" + stat.mtimeMs + ":" + stat.size);
+      if (stat.isDirectory()) {
+        try {
+          const summary = fs.statSync(path.join(full, "summary.json"));
+          parts.push(name + "/summary.json:" + summary.mtimeMs + ":" + summary.size);
+        } catch {
+          parts.push(name + "/summary.json:missing");
+        }
+      }
     } catch {
       /* skip */
     }
@@ -176,7 +248,6 @@ function readRuns(dir: string): LoadedRuns {
     findings: [],
   };
   if (!fs.existsSync(dir)) return empty;
-  const triage = readTriage(dir);
   let statusText = "idle";
   try {
     const summary = fs.readFileSync(path.join(dir, "SUMMARY.md"), "utf8");
@@ -186,31 +257,21 @@ function readRuns(dir: string): LoadedRuns {
     /* no workspace summary */
   }
   const repos: RepoRow[] = [];
-  const findings: Finding[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
     const repoDir = path.join(dir, entry.name);
     const summary = readJson(path.join(repoDir, "summary.json"));
     const repoRoot = typeof summary?.repoRoot === "string" ? summary.repoRoot : null;
-    const filesDir = path.join(repoDir, "files");
-    if (fs.existsSync(filesDir)) {
-      for (const name of fs.readdirSync(filesDir)) {
-        if (!name.endsWith(".json")) continue;
-        const record = readJson(path.join(filesDir, name));
-        if (record) findings.push(...findingsFromFile(entry.name, repoRoot, record, triage));
-      }
-    }
-    const repoFindings = findings.filter((item) => item.repo === entry.name);
     repos.push({
       name: entry.name,
       repoRoot,
       model: typeof summary?.model === "string" ? summary.model : null,
       generatedAt: typeof summary?.generated_at === "string" ? summary.generated_at : null,
       eligible: Number(summary?.eligible) || 0,
-      mechanical: countLane(repoFindings, "mechanical"),
-      confirmed: countVerdict(repoFindings, "confirmed"),
-      uncertain: repoFindings.filter((item) => item.verdict === "uncertain").length,
-      rejected: repoFindings.filter((item) => item.verdict === "rejected").length,
+      mechanical: countsFrom(summary?.mechanical),
+      confirmed: countsFrom(summary?.confirmed),
+      uncertain: Number(summary?.uncertain) || 0,
+      rejected: Number(summary?.rejected) || 0,
       surfaces: scoresFrom(summary?.surfaces),
       status: summary ? "scanned" : "empty",
       label: typeof (summary?.run as { label?: unknown } | undefined)?.label === "string" ? String((summary?.run as { label: string }).label) : null,
@@ -242,7 +303,17 @@ function readRuns(dir: string): LoadedRuns {
     active: /running/i.test(statusText),
     metrics,
     repos,
-    findings,
+    findings: [],
+  };
+}
+
+function countsFrom(raw: unknown): SeverityCounts {
+  if (!raw || typeof raw !== "object") return emptyCounts();
+  const record = raw as Record<string, unknown>;
+  return {
+    high: Number(record.high) || 0,
+    medium: Number(record.medium) || 0,
+    low: Number(record.low) || 0,
   };
 }
 
@@ -259,20 +330,3 @@ function advisoryTotal(raw: unknown): number | null {
   return Number.isFinite(total) ? total : null;
 }
 
-function countLane(findings: Finding[], lane: Finding["lane"]): SeverityCounts {
-  const counts = emptyCounts();
-  for (const finding of findings) {
-    if (finding.severity === "info") continue;
-    if (finding.lane === lane && (lane === "mechanical" || finding.verdict === "confirmed")) counts[finding.severity] += 1;
-  }
-  return counts;
-}
-
-function countVerdict(findings: Finding[], verdict: Finding["verdict"]): SeverityCounts {
-  const counts = emptyCounts();
-  for (const finding of findings) {
-    if (finding.severity === "info") continue;
-    if (finding.lane === "judgment" && finding.verdict === verdict) counts[finding.severity] += 1;
-  }
-  return counts;
-}

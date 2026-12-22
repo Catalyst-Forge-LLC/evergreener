@@ -4,8 +4,11 @@ export function createSweepStore(initial: Snapshot) {
   let snapshot = $state(initial);
   let paused = $state(false);
   let error = $state<string | null>(null);
+  let refreshing = false;
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     try {
       const res = await fetch("/api/snapshot");
       if (!res.ok) throw new Error("refresh failed (" + res.status + ")");
@@ -13,6 +16,8 @@ export function createSweepStore(initial: Snapshot) {
       error = null;
     } catch (err) {
       error = err instanceof Error ? err.message : "Live refresh failed.";
+    } finally {
+      refreshing = false;
     }
   }
 

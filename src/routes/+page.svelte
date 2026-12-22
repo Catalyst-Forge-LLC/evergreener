@@ -22,7 +22,7 @@
   <div class="page-head">
     <div>
       <h2>Overview</h2>
-      <p class="lede">A score is only the passes that ran. An empty cell was not examined. Advisories stay off this heatmap.</p>
+      <p class="lede">A score is only the passes that ran. An empty cell was not examined. Advisories stay off this heatmap. Open Findings to read the items, or open EVERGREEN.md inside each repo folder under the runs directory.</p>
     </div>
   </div>
   {#if label}<p class="banner" data-testid="run-label">{label}</p>{/if}

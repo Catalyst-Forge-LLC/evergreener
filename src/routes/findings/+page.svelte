@@ -7,6 +7,9 @@
   import type { SweepStore } from "#lib/sweep-store.svelte";
 
   const store = getContext<SweepStore>("sweep");
+  let findings = $state<Finding[]>([]);
+  let findingsError = $state("");
+  let findingsLoading = $state(true);
   let lane = $state(page.url.searchParams.get("lane") ?? "all");
   let surface = $state(page.url.searchParams.get("surface") ?? "all");
   let severity = $state(page.url.searchParams.get("severity") ?? "all");
@@ -15,9 +18,29 @@
   let q = $state("");
   let selected = $state<string | null>(null);
 
+  $effect(() => {
+    const runsDir = store.snapshot.runsDir;
+    findingsLoading = true;
+    findingsError = "";
+    void fetch("/api/findings")
+      .then(async (res) => {
+        if (!res.ok) throw new Error("findings failed (" + res.status + ")");
+        return res.json() as Promise<{ findings: Finding[] }>;
+      })
+      .then((body) => {
+        if (store.snapshot.runsDir !== runsDir) return;
+        findings = body.findings ?? [];
+        findingsLoading = false;
+      })
+      .catch((err: unknown) => {
+        findingsError = err instanceof Error ? err.message : "Could not read findings.";
+        findingsLoading = false;
+      });
+  });
+
   const rows = $derived.by(() => {
     const needle = q.trim().toLowerCase();
-    return store.snapshot.findings
+    return findings
       .filter((finding) => (lane === "all" || finding.lane === lane) && (surface === "all" || finding.surface === surface) && (severity === "all" || finding.severity === severity) && (verdict === "all" || finding.verdict === verdict) && (repo === "all" || finding.repo === repo) && (!needle || `${finding.title} ${finding.evidence} ${finding.file}`.toLowerCase().includes(needle)))
       .sort(compareFindings);
   });
@@ -44,8 +67,9 @@
     <select bind:value={severity} aria-label="Severity"><option value="all">All severities</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
     <select bind:value={verdict} aria-label="Verdict"><option value="all">All verdicts</option><option>confirmed</option><option>uncertain</option><option>rejected</option><option>unverified</option></select>
     <input type="search" placeholder="Filter text" bind:value={q} aria-label="Filter findings" />
-    <span class="quiet">{rows.length} findings</span>
+    <span class="quiet">{findingsLoading ? "Reading findings…" : rows.length + " findings"}</span>
   </div>
+  {#if findingsError}<p class="banner">{findingsError}</p>{/if}
   <div class="split">
     <div data-testid="finding-list">
       {#each rows as finding (finding.id)}
@@ -54,7 +78,7 @@
           <div class="quiet">{finding.advisorySeverity || finding.severity} · {finding.lane} · {finding.file}:{finding.lines}{finding.scope ? ` · ${finding.scope}` : ""}{finding.ageDays != null ? ` · ${finding.ageDays}d` : ""}</div>
         </button>
       {:else}
-        <p>No findings match these filters.</p>
+        <p>{findingsLoading ? "Reading findings from the run files…" : "No findings match these filters."}</p>
       {/each}
     </div>
     {#if current}

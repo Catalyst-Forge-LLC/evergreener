@@ -1,14 +1,14 @@
 import path from "node:path";
-import type { Snapshot, SourcePreview } from "#lib/types";
+import type { Finding, Snapshot, SourcePreview } from "#lib/types";
 import { isDemoDir, resolveRunsDir } from "./config";
 import { tailFile } from "./log";
-import { loadRuns } from "./runs";
+import { loadFindings, loadOverview } from "./runs";
 import { readSourcePreview } from "./source";
 import { uiSweepState } from "./sweep-manager";
 
 export function buildSnapshot(): Snapshot {
   const resolved = resolveRunsDir();
-  const loaded = loadRuns(resolved.dir);
+  const loaded = loadOverview(resolved.dir);
   const ui = uiSweepState();
   const active = loaded.active || ui.running;
   return {
@@ -37,8 +37,12 @@ export function buildSnapshot(): Snapshot {
   };
 }
 
+export function loadSnapshotFindings(): Finding[] {
+  return loadFindings(resolveRunsDir().dir);
+}
+
 export function previewFinding(repo: string, file: string, lines: string): SourcePreview {
-  const loaded = loadRuns(resolveRunsDir().dir);
+  const loaded = loadOverview(resolveRunsDir().dir);
   const row = loaded.repos.find((item) => item.name === repo);
   if (!row) return { available: false, reason: "Repo is not in this runs directory." };
   return readSourcePreview(row.repoRoot, file, lines);
