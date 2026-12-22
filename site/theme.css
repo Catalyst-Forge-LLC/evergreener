@@ -330,6 +330,10 @@ a:hover {
 	color: var(--accent);
 }
 
+.value-proof {
+	text-align: left;
+}
+
 .value-proof pre {
 	margin: 0;
 	white-space: pre-wrap;
