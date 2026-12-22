@@ -1,6 +1,6 @@
 {
   "name": "evergreener",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local-first scanner for anything in a repo that has gone stale: dependencies, outdated approaches, runtimes and CI, docs, facts, and agent files. Mechanical checks plus a skeptic pass, and a read-only SvelteKit dashboard.",
   "license": "MIT",
   "homepage": "https://evergreener.dev",
