@@ -3,7 +3,7 @@
 _Structured capture of planning and architecture **before** code scaffolding. Goal: Phase 2 (or a new agent/session) can start from this file plus `appledger/` without re-reading the whole Phase 1 chat._
 
 **Status:** `locked`  
-**Last updated:** 2026-12-12  
+**Last updated:** 2026-12-22  
 **Locked by:** Operator, 2026-12-12, with workspace bin `evergreen-all`.  
 **Source:** `docs/v1-spec.md`, plus BugSweeper as the near sibling (a local checkout).  
 **Phase 1 exit:** Locked. The public-product classification and the sibling split are confirmed.
@@ -25,7 +25,7 @@ Evergreener scans a git repository for stale facts, docs, agent instructions, an
 - `evergreen models` lists localhost and tailnet models when ollanet is present, and a direct `--endpoint` plus `--model` works when it is not.
 - The dashboard opens on loopback and shows the Surface Freshness Heatmap, filterable findings, the sweep launcher, and Copy Refresh Prompt, including from `fixtures/demo-runs/` on a fresh clone.
 - `pnpm verify` covers the jail, the parsers, the mechanical checks, and the report shape.
-- `site/` is a FilePress docs site aimed at Cloudflare Pages. The Pages project and domain attachment stay pending until the operator asks to ship.
+- `site/` is a FilePress docs site. `https://evergreener.dev` is live on Cloudflare Pages. A later ship waits for an explicit request.
 
 ---
 
@@ -72,18 +72,18 @@ _Confirmed choices only after user sign-off. Mirror the same choices into `CONTE
 | Auth / storage  | None. Triage sidecar `.evergreener-triage.json` under `runs/` | confirmed | The only write in a runs directory. |
 | Styling         | IBM Plex Sans and Plex Mono, no Tailwind | confirmed | BugSweeper's UI kit. Confirmed with the lock. |
 | Deploy / CI     | npm package at the repo root. Docs site in `site/` via FilePress on Cloudflare Pages | confirmed | The dashboard stays on `127.0.0.1`. It is not the public site. |
-| Git host        | GitHub | confirmed | `https://github.com/Catalyst-Forge-LLC/evergreener`, same org as BugSweeper. The repository does not exist yet. Not pushed. |
-| DNS             | Cloudflare | confirmed | Spec names Cloudflare Pages. Account and project are not provisioned. |
-| Registrar       | evergreener.dev | confirmed | Operator named this domain. Registration and the Cloudflare account were not stated. |
+| Git host        | GitHub | confirmed | `https://github.com/Catalyst-Forge-LLC/evergreener` is public. |
+| DNS             | Cloudflare | confirmed | Pages project `evergreener` serves `https://evergreener.dev`. The account name was not recorded. |
+| Registrar       | evergreener.dev | confirmed | The domain is registered on Cloudflare and the site is live. The account name was not recorded. |
 | Package manager | pnpm | confirmed | Spec. Node `>=20`. |
 
 **State persistence:** Local run files only. PocketBase and auth stay out.
 
-**FilePress:** Site path `site/`. Guides are pages. Intended Pages project `evergreener`, production branch `main`, origin `https://evergreener.dev`. Hosting account is pending. A repository-root `ship` delegates with `pnpm --dir site run ship`. Those scripts do not authorize provisioning or a deploy.
+**FilePress:** Site path `site/`. Home and about are pages. Guides mount at `/docs`. Pages project `evergreener` serves `https://evergreener.dev`. A repository-root `ship` delegates with `pnpm --dir site run ship`. A later ship waits for an explicit request.
 
 **LocalSlip (claimed at scaffold):** Lease `evergreener` is port 5215 on `127.0.0.1`. Lease `evergreener-site` is port 5216. BugSweeper keeps 5213 and 5214. Do not add the `localslip` package as a dependency. Vite reads the port with `localslip get` and `strictPort`.
 
-**LocalHelm (proposed, not enrolled):** Public package directory is the repository root. Enroll only after the operator asks. Publish stays unauthorized until then.
+**LocalHelm (not enrolled):** Public package directory is the repository root. `evergreener@0.2.0` is published. LocalHelm is still not enrolled. A later publish waits for an explicit request.
 
 **ollanet (selected):** Optional dynamic import, same pattern as the spec's note on anticonfab and FilePress. Direct `--endpoint` plus `--model` must work with ollanet absent.
 
@@ -125,8 +125,8 @@ The root package is the publishable package. There is no private harness in fron
 | ollanet | `scanNetwork({ lanScan: false })`, `resolveTarget`, model list | None in this package. Dynamic import. | Prefer `self`, then configured tailnet hosts. Never send repo content to an unapproved LAN host. |
 | OpenAI-compatible endpoint | Stage 1 JSON candidates and Stage 2 tool loop | Operator `--endpoint`. No cloud key required for a local server. | Ollama via `<endpoint>/v1/chat/completions`. Other compatible servers via `/chat/completions`. Abort the run after 5 consecutive endpoint failures (exit 3). |
 | Link and registry checks | `dead-links`, `archived-deps` | None stored | Only when `--network` is set. |
-| FilePress / Cloudflare Pages | Docs site | Wrangler auth on the operator machine | Not provisioned in this session. |
-| npm | Public package | Operator publish token, later | Do not publish during scaffold. |
+| FilePress / Cloudflare Pages | Docs site | Wrangler auth on the operator machine | `https://evergreener.dev` is live. A later ship waits for an explicit request. |
+| npm | Public package | Operator publish token | `evergreener@0.2.0` is published. A later publish waits for an explicit request. |
 
 ---
 
@@ -178,9 +178,9 @@ The docs site is hand-authored Markdown. The LLM is the scanner, not a seed pipe
 
 | # | Question | Owner / resolve by |
 | - | -------- | ------------------ |
-| 1 | Which Cloudflare account holds `evergreener.dev`, and is the name already registered? | Operator, before the first ship |
+| 1 | Which Cloudflare account holds `evergreener.dev`? | Operator, if that name needs to be recorded |
 
-Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside a local IngotVault workspace. Resolved on 2026-12-13: git host is GitHub at `https://github.com/Catalyst-Forge-LLC/evergreener`, and the public domain is `evergreener.dev`. The GitHub repository is not created yet.
+Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Tailwind. Resolved at scaffold: leases `evergreener` on 5215 and `evergreener-site` on 5216. The repo is already inside a local IngotVault workspace. Resolved on 2026-12-13: git host is GitHub at `https://github.com/Catalyst-Forge-LLC/evergreener`, and the public domain is `evergreener.dev`. The GitHub repository is public, npm `0.2.0` is published, and `https://evergreener.dev` is live. The Cloudflare account name was not recorded.
 
 ---
 
@@ -191,7 +191,7 @@ Resolved with the lock: public product, bin `evergreen-all`, IBM Plex without Ta
 - Writes inside the scanned repository, other than refusing them.
 - Outbound network on the default path.
 - Accounts, PocketBase, multi-tenant hosting, and publishing the SvelteKit dashboard.
-- npm publish, Cloudflare project creation, and DNS attachment until the operator asks.
+- A later npm publish, push, or `pnpm ship` until the operator asks. `0.2.0` and the first site deploy already happened.
 
 ---
 

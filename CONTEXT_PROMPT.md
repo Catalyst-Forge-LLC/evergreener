@@ -12,7 +12,7 @@ The hero flow is `evergreen ./my-repo` (Level 2, falling back to Level 1 when no
 - **Styling:** IBM Plex Sans and IBM Plex Mono. No Tailwind.
 - **Database/Storage:** None. Run files live under `runs/` or `fixtures/demo-runs`. The only write in a runs directory is `.evergreener-triage.json`.
 - **AI/LLM:** Optional. `--endpoint` plus `--model`, or a dynamic import of `ollanet` (`scanNetwork({ lanScan: false })`, `resolveTarget`). No cloud API key.
-- **Deployment:** Public npm package `evergreener` from the repository root. Git host is GitHub, `https://github.com/Catalyst-Forge-LLC/evergreener`. The package is not published. Docs site in `site/` via FilePress for Cloudflare Pages project `evergreener` and `https://evergreener.dev`. The Pages project is not created yet. `evergreener.dev` is registered on Cloudflare.
+- **Deployment:** Public npm package `evergreener` from the repository root. Version `0.2.0` is published. Git host is GitHub, `https://github.com/Catalyst-Forge-LLC/evergreener`. Docs site in `site/` via FilePress, live at `https://evergreener.dev` on Cloudflare Pages project `evergreener`. The README inside the published `0.2.0` package is older than the repository README until a later version is published. Do not publish, push, or `pnpm ship` unless the operator asks.
 - **Local ports:** Lease `evergreener` is 5215. Lease `evergreener-site` is 5216. BugSweeper keeps 5213 and 5214.
 - **Key Dependencies:** SvelteKit, Vite, Vitest, IBM Plex. `ollanet`, FilePress, and Wrangler are optional or site-only.
 
@@ -69,16 +69,19 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 
 - Locked plan, ledger, and host rules.
 - Mechanical checks, jail, reports, `evergreen-all --plan`, and the demo dashboard.
+- npm `evergreener` `0.2.0` is published. The GitHub repository is public. `https://evergreener.dev` is live.
+- FilePress home and about live in `site/pages/`. Guides live in `site/docs/` and mount at `/docs` with a sidebar. Old paths such as `/cli` redirect there.
 
 ### In Progress
 
 - Judgment calls are implemented. The Vitest suite uses a mocked model. A live local model runs Levels 2 and 3 when `--endpoint` and `--model` are set, or when ollanet discovery finds a model.
-- FilePress home and about live in `site/pages/`. Guides live in `site/docs/` and mount at `/docs` with a sidebar. Old paths such as `/cli` redirect there. The site has not been shipped.
 - Levels 1–4, passes, `known-advisories`, and the workspace advisory rollup are in the engine. `pnpm verify` covers them with fixtures and mocked HTTP.
+- The published `0.2.0` README still describes the package as unpublished. The repository README is current.
 
 ### Not Started
 
-- npm publish, Pages project, domain attachment, LocalHelm enrollment.
+- LocalHelm enrollment.
+- A later npm publish that ships the current README.
 
 ## Recent Changes
 
@@ -87,4 +90,9 @@ A workspace has many repos. A repo has many runs. Demo fixtures are the data the
 - Operator locked the brief and chose `evergreen-all`.
 - Scaffolded the CLI, the dashboard, and the demo fixture. `pnpm verify` passed and the dashboard was checked in the browser on `127.0.0.1:5215`.
 - FilePress 0.1.60 prerenders `site/pages/` and mounts the generated docs shell from `site/docs/dist` at `/docs`.
+
+### 2026-12-22
+
+- npm `evergreener@0.2.0` is published. The GitHub repository is public. `https://evergreener.dev` is live.
+- Living notes now say the package and the site are shipped. The README inside the published `0.2.0` package is still older than the repository README.
 

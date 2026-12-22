@@ -5,7 +5,7 @@ kind: evidence
 title: Operator named GitHub and evergreener.dev
 record_status: active
 created_at: 2026-12-13T04:51:05Z
-updated_at: 2026-12-13T04:51:05Z
+updated_at: 2026-12-22T12:40:00Z
 recorded_by:
   id: cursor-agent
   type: agent
@@ -16,10 +16,10 @@ data:
   evidence_kind: document
   repository_id: repo-home
   source: docs/PHASE_1_BRIEF.md
-  result: The brief stack table records GitHub as the git host and evergreener.dev as the public domain. The GitHub repository URL matches the site config and the Catalyst-Forge-LLC org used by BugSweeper. gh repo view could not resolve Catalyst-Forge-LLC/evergreener, so the remote is not created. The Cloudflare account and domain registration were not stated.
+  result: The brief stack table records GitHub as the git host and evergreener.dev as the public domain. The GitHub repository is public. evergreener.dev is live. On 2026-12-13, gh repo view could not resolve Catalyst-Forge-LLC/evergreener. The Cloudflare account name was not recorded.
   limitations:
     - The brief records the operator's reply. The chat transcript is not in the repo.
-    - Registration of evergreener.dev was not checked.
+    - The Cloudflare account name was not recorded.
 ---
 
 The stack rows in the brief are the durable copy of the reply.

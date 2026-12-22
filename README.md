@@ -70,7 +70,7 @@ The default is Level 2. With no model found, a bare run falls back to Level 1, p
 
 Every judgment call gets a repo-facts block. Level 2 ranks manifests, CI, tool configs, README, agent files, schemas, and governance ahead of the rest, and skips binaries, generated files, lockfiles, and fixture directories. `--include-fixtures`, or `"include_fixtures": true` in `evergreener.config.json`, puts `fixture/`, `fixtures/`, `__fixtures__/`, `testdata/`, and `demo-runs/` back into the mechanical checks and the judgment file list. `tests/` stays in the scan either way. `--untouched-for 180d` keeps files with no commit in that many days. Treat a clean report as "nothing found by the checks that ran", not as "nothing is stale". A run without `--network` says advisories were not checked.
 
-The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The docs site lives in `site/` for `https://evergreener.dev`. `pnpm ship` delegates to that site.
+The git host is GitHub: [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). Version `0.2.0` is on npm. The docs site is live at [evergreener.dev](https://evergreener.dev). `pnpm ship` delegates to `site/`. The README inside the published `0.2.0` package is older than this file until a later version is published.
 
 ## Part of the Catalyst Forge toolkit
 

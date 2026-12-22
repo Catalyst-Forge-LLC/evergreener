@@ -16,7 +16,7 @@ Architecture, CLI, check catalog, `ollanet` integration, and repo layout for [ev
 
 ## Status
 
-This document is the plan plus a record of what exists. The engine is on `main` at version 0.2.0. The npm package and the Pages project are not shipped.
+This document is the plan plus a record of what exists. The engine is on `main` at version 0.2.0. npm `evergreener@0.2.0` is published, and `https://evergreener.dev` is live. The README inside that npm package is older than the repository README.
 
 **Built:**
 - The engine: `evergreen` and `evergreen-all`, mechanical checks, opt-in network checks, `known-advisories` (OSV, lockfiles, cache, workspace rollup), the jailed repo tools, and the optional ollanet bridge.
@@ -25,12 +25,14 @@ This document is the plan plus a record of what exists. The engine is on `main` 
 - Judgment Levels 2 and 3 have been run against a local model (`--endpoint` and `--model`, or ollanet when discovery finds one). Level 4 is covered by the mocked endpoint.
 - xFacts label checks, offline at Level 1: `xfacts-label-drift` and `featurefacts-drift`. Level 2 may also judge `APP_FACTS.md` prose (`xfacts-prose`). A missing `APP_FACTS.md` is reported only when `xfacts.expect` includes `appfacts`, and that finding is severity `info` (it does not change the freshness score).
 - Run artifacts (`EVERGREEN.md`, `summary.json`, `files/*.json`, workspace `advisories.json`) and the read-only SvelteKit dashboard (pass heatmap, including "not examined", plus an advisories column).
-- A Vitest suite and the FilePress site in `site/`. Guides are Markdown under `site/docs/` and mount at `/docs`. Home and about stay in `site/pages/`. The site has built locally and has not been shipped. Package version is `0.2.0`.
+- A Vitest suite and the FilePress site in `site/`. Guides are Markdown under `site/docs/` and mount at `/docs`. Home and about stay in `site/pages/`. The site is live at `https://evergreener.dev`. Package version is `0.2.0`.
+
+**Shipped:**
+- **npm.** `evergreener@0.2.0` is published. The repository is [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener). The README in that package is older than this repository.
+- **evergreener.dev.** The Pages project `evergreener` serves the docs site. A later `pnpm ship` waits for an explicit request.
 
 **Not built:**
-- **Not published to npm.** The package is unpublished. The repository is [Catalyst-Forge-LLC/evergreener](https://github.com/Catalyst-Forge-LLC/evergreener).
-- **evergreener.dev is registered on Cloudflare.** The Pages project `evergreener` is not created yet. Do not run `pnpm ship` yet.
-- **LocalHelm enrollment** waits for a release.
+- **LocalHelm enrollment** waits for a release request.
 
 **Choices where the engine and an example in this spec differ:**
 - **`checks` in config narrows a run. It does not raise the level.** `checks.mechanical: false` skips mechanical checks. `checks.judgment: false` skips Stage 1, the skeptic, the second opinion, and Stage 3. A defaulted Level 2 with judgment disabled runs as Level 1, records `fallback_reason: "config checks.judgment is false"`, and exits 0. An explicit level of 2 or higher with judgment disabled keeps that level, skips the model, and exits 0. `checks.network: true` opts in like `--network`. A CLI `--network` is not turned off by `checks.network: false`.

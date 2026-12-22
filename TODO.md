@@ -13,7 +13,8 @@
 
 ## Next
 
-- [ ] Enroll the repository root in LocalHelm when a release is requested
+- [ ] Enroll the repository root in LocalHelm when a later release is requested
+- [ ] Publish a later npm version so the package README matches this repository
 - [ ] Add more demo repos so the heatmap is not a single row
 - [ ] Tighten stale-media so it uses git history even when the working tree clock is wrong
 

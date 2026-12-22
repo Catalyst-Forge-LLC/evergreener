@@ -5,7 +5,7 @@ kind: decision
 title: Publish the docs site with FilePress
 record_status: active
 created_at: 2026-12-12T20:55:00Z
-updated_at: 2026-12-15T03:46:00Z
+updated_at: 2026-12-22T12:40:00Z
 recorded_by:
   id: cursor-agent
   type: agent
@@ -23,7 +23,7 @@ claims:
     scope:
       repository_id: repo-home
       limitations:
-        - site/ exists and the FilePress guides have been built locally. The Pages project and the domain attachment were not created or verified.
+        - site/ exists. The Pages project evergreener serves https://evergreener.dev. The Cloudflare account name was not recorded.
 data:
   status: accepted
   choice: Use a nested FilePress site, the same shape as ollanet and BugSweeper's site. Intended Pages project evergreener, production branch main, origin https://evergreener.dev. Root ship will delegate to the site. The dashboard stays on loopback.
@@ -34,4 +34,4 @@ data:
   authority: docs/v1-spec.md
 ---
 
-The site directory exists at site/ and the guides have been built locally. Do not run ship until the Pages project exists and evergreener.dev is the domain you want attached.
+The site is live at https://evergreener.dev on Pages project evergreener. A later ship waits for an explicit request.

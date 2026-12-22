@@ -5,7 +5,7 @@ kind: decision
 title: Host the repository on GitHub and publish the site at evergreener.dev
 record_status: active
 created_at: 2026-12-13T04:51:05Z
-updated_at: 2026-12-13T04:51:05Z
+updated_at: 2026-12-22T12:40:00Z
 recorded_by:
   id: cursor-agent
   type: agent
@@ -23,8 +23,8 @@ claims:
     scope:
       repository_id: repo-home
       limitations:
-        - The GitHub repository is not created and has not been pushed.
-        - The Cloudflare account and whether the domain is registered were not stated.
+        - The GitHub repository is public at https://github.com/Catalyst-Forge-LLC/evergreener.
+        - evergreener.dev is registered and the site is live. The Cloudflare account name was not recorded.
 data:
   status: accepted
   choice: Use GitHub at https://github.com/Catalyst-Forge-LLC/evergreener and the public domain https://evergreener.dev.
@@ -34,4 +34,4 @@ data:
   authority: Operator reply on 2026-12-13
 ---
 
-Creating the GitHub repository, pushing, and shipping stay unauthorized until the operator asks.
+The GitHub repository is public and evergreener.dev is live. A later push or ship waits for an explicit request. On 2026-12-13 the repository had not been created yet.
