@@ -10,11 +10,10 @@ export default defineFilepressConfig({
   lede: "A read-only scan for what in a repository is no longer current.",
   url: "https://evergreener.dev",
   author: "Catalyst Forge LLC",
-  logo: "/logo.png",
-  ogImage: "/logo.png",
+  logo: null,
+  ogImage: "/og.png",
   homePage: "home",
   nav: [
-    { label: "Home", href: "/" },
     { label: "Docs", href: "/docs" },
     { label: "Install", href: "/docs/install" },
     { label: "About", href: "/about" },
